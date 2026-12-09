@@ -1,3 +1,10 @@
 spring:
   application:
     name: soundspace
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+storage:
+  media-path: /app/media
