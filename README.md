@@ -18,3 +18,36 @@ docker compose up --build -d
 Если порт `8080` занят, создайте в корне файл `.env` со строкой `SOUNDSPACE_PORT=8081`, повторите запуск и откройте <http://127.0.0.1:8081/actuator/health>.
 
 Остановить сервисы можно командой `docker compose down`. Данные PostgreSQL сохраняются в именованном томе `postgres-data`.
+
+## Local frontend startup
+
+The frontend uses React, TypeScript, Vite, and Node.js 24.
+
+Start all application services from the repository root:
+
+```sh
+docker compose up --build -d
+```
+
+- Frontend: http://127.0.0.1:5173
+- Backend health: http://127.0.0.1:8080/actuator/health
+- Backend health through Vite proxy: http://127.0.0.1:5173/actuator/health
+
+Node.js and npm are provided by Docker. Local installation is not required.
+
+Changes to files in `frontend/src` and `frontend/public` are reflected automatically during development.
+
+After changing dependencies or configuration, rebuild the frontend:
+
+```sh
+docker compose up --build -d frontend
+```
+
+To verify the frontend build and code quality:
+
+```sh
+docker compose exec frontend npm run build
+docker compose exec frontend npm run lint
+```
+
+If port 5173 is occupied, set `SOUNDSPACE_FRONTEND_PORT=5174` in the root `.env` file and restart the services.
