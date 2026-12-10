@@ -1,6 +1,10 @@
 spring:
   application:
     name: soundspace
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
   servlet:
     multipart:
       max-file-size: 50MB
