@@ -13,7 +13,7 @@ docker compose up --build -d
 
 При первом запуске Docker скачает образы из публичного зеркала Amazon ECR, а Maven загрузит зависимости. Когда бэкенд запустится, откройте <http://127.0.0.1:8080/actuator/health>. Поле `"status":"UP"` в ответе означает, что бэкенд работает и видит базу данных.
 
-Логи запуска можно посмотреть командой `docker compose logs backend db`. Flyway проверяет и применяет SQL-миграции из `backend/src/main/resources/db/migration` при старте бэкенда. Первая миграция со схемой аудиотеки относится к задаче №3. До её добавления Flyway сообщает, что миграций пока нет.
+Логи запуска можно посмотреть командой `docker compose logs backend db`. Flyway проверяет и применяет SQL-миграции из `backend/src/main/resources/db/migration` при старте бэкенда. Миграция `V1__create_database_schema.sql` создаёт начальную схему аудиотеки.
 
 Если порт `8080` занят, создайте в корне файл `.env` со строкой `SOUNDSPACE_PORT=8081`, повторите запуск и откройте <http://127.0.0.1:8081/actuator/health>.
 
