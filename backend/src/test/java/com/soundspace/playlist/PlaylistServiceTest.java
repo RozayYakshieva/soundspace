@@ -35,7 +35,7 @@ class PlaylistServiceTest {
 
         Playlist created = service.create("  Дорога домой  ");
 
-        assertThat(created.id()).isEqualTo(ID);
+        assertThat(created.getId()).isEqualTo(ID);
         assertThat(created.ownerId()).isEqualTo(OWNER);
         assertThat(created.name()).isEqualTo("  Дорога домой  ");
         assertThat(created.createdAt()).isEqualTo(Instant.parse("2026-12-13T10:00:00.123456Z"));

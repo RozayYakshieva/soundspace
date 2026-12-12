@@ -12,6 +12,6 @@ record PlaylistResponse(
         @JsonProperty("created_at") Instant createdAt
 ) {
     static PlaylistResponse from(Playlist playlist) {
-        return new PlaylistResponse(playlist.id(), playlist.name(), playlist.hasCover(), playlist.createdAt());
+        return new PlaylistResponse(playlist.getId(), playlist.name(), playlist.hasCover(), playlist.createdAt());
     }
 }
