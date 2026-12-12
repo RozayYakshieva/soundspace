@@ -28,4 +28,12 @@ public class UserAccount {
 
     protected UserAccount() {
     }
+
+    UUID id() {
+        return id;
+    }
+
+    String passwordHash() {
+        return passwordHash;
+    }
 }

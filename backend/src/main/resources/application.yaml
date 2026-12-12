@@ -1,6 +1,9 @@
 spring:
   application:
     name: soundspace
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   jpa:
     hibernate:
       ddl-auto: validate
@@ -12,3 +15,7 @@ spring:
 
 storage:
   media-path: /app/media
+
+soundspace:
+  auth:
+    allowed-origin: ${SOUNDSPACE_AUTH_ALLOWED_ORIGIN:http://127.0.0.1:5173}

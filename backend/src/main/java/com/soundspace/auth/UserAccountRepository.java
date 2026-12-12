@@ -7,9 +7,13 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface UserAccountRepository extends Repository<UserAccount, UUID> {
+    @Query("select account from UserAccount account where lower(account.email) = lower(:email)")
+    Optional<UserAccount> findByEmailIgnoringCase(@Param("email") String email);
+
     @Modifying
     @Transactional
     @Query(value = """
