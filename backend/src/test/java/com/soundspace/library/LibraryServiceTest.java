@@ -96,7 +96,7 @@ class LibraryServiceTest {
     void unreadableAudioDeletesFileAndSavesNothing() {
         when(storage.read(KEY)).thenReturn(Optional.of(SAVED));
         when(metadata.readDurationSeconds(SAVED, AudioFormat.MP3))
-                .thenThrow(new ValidationException(ValidationException.Kind.UNSUPPORTED_FORMAT, "x"));
+                .thenThrow(new ValidationException(ValidationException.Kind.UNSUPPORTED_FORMAT, "audio", "x"));
 
         assertThrows(ValidationException.class, this::upload);
 

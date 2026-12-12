@@ -48,7 +48,7 @@ public class LibraryService {
                     .orElseThrow(() -> new IllegalStateException("Файл не найден сразу после сохранения: " + key));
             BigDecimal duration = metadata.readDurationSeconds(saved, data.format());
             if (duration.signum() <= 0) {
-                throw new ValidationException(UNSUPPORTED_FORMAT, "Неподдерживаемый формат файла");
+                throw new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла");
             }
             return tracks.save(new Track(id, ownerId, data.title(), data.author(),
                     duration, key, fileSize, data.format(), clock.now()));

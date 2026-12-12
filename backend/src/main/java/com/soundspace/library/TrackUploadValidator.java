@@ -14,28 +14,28 @@ public class TrackUploadValidator {
     public ValidatedTrack validate(String title, String author, String filename, long fileSize) {
         String cleanTitle = title == null ? "" : title.strip();
         if (cleanTitle.isEmpty()) {
-            throw new ValidationException(INVALID_FIELD, "Укажите название трека");
+            throw new ValidationException(INVALID_FIELD, "title", "Укажите название трека");
         }
         if (length(cleanTitle) > MAX_TITLE_LENGTH) {
-            throw new ValidationException(INVALID_FIELD, "Название не должно превышать 100 символов");
+            throw new ValidationException(INVALID_FIELD, "title", "Название не должно превышать 100 символов");
         }
 
         String cleanAuthor = author == null ? "" : author.strip();
         if (cleanAuthor.isEmpty()) {
-            throw new ValidationException(INVALID_FIELD, "Укажите автора трека");
+            throw new ValidationException(INVALID_FIELD, "author", "Укажите автора трека");
         }
         if (length(cleanAuthor) > MAX_AUTHOR_LENGTH) {
-            throw new ValidationException(INVALID_FIELD, "Имя автора не должно превышать 50 символов");
+            throw new ValidationException(INVALID_FIELD, "author", "Имя автора не должно превышать 50 символов");
         }
 
         AudioFormat format = AudioFormat.fromFilename(filename)
-                .orElseThrow(() -> new ValidationException(UNSUPPORTED_FORMAT, "Неподдерживаемый формат файла"));
+                .orElseThrow(() -> new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла"));
 
         if (fileSize > MAX_AUDIO_BYTES) {
-            throw new ValidationException(FILE_TOO_LARGE, "Размер файла превышает 50 МБ");
+            throw new ValidationException(FILE_TOO_LARGE, "audio", "Размер файла превышает 50 МБ");
         }
         if (fileSize <= 0) {
-            throw new ValidationException(INVALID_FIELD, "Файл пуст");
+            throw new ValidationException(INVALID_FIELD, "audio", "Файл пуст");
         }
 
         return new ValidatedTrack(cleanTitle, cleanAuthor, format);

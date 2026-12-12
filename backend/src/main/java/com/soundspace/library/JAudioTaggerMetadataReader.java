@@ -37,7 +37,7 @@ public class JAudioTaggerMetadataReader implements IAudioMetadataReader {
             return BigDecimal.valueOf(seconds).setScale(3, RoundingMode.HALF_UP);
         } catch (CannotReadException | TagException | ReadOnlyFileException | InvalidAudioFrameException e) {
             // Расширение .mp3, а внутри не аудио => неподдерживаемый формат
-            throw new ValidationException(UNSUPPORTED_FORMAT, "Неподдерживаемый формат файла");
+            throw new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла");
         } catch (IOException e) {
             throw new StorageException("Не удалось прочитать аудиофайл", e);
         } finally {
