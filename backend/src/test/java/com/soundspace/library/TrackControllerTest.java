@@ -1,0 +1,96 @@
+package com.soundspace.library;
+
+import com.soundspace.common.ICurrentUser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class TrackControllerTest {
+
+    private static final UUID USER = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID TRACK_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final Track TRACK = new Track(TRACK_ID, USER, "Song", "Artist",
+            new BigDecimal("215.5"), "audio/" + TRACK_ID + ".mp3", 3, AudioFormat.MP3,
+            Instant.parse("2026-12-12T10:00:00Z"));
+
+    private final LibraryService library = mock(LibraryService.class);
+    private final ICurrentUser currentUser = mock(ICurrentUser.class);
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        when(currentUser.userId()).thenReturn(USER);
+        mvc = MockMvcBuilders.standaloneSetup(new TrackController(library, currentUser))
+                .setControllerAdvice(new LibraryExceptionHandler())
+                .build();
+    }
+
+    private static MockMultipartFile audio() {
+        return new MockMultipartFile("audio", "a.mp3", "audio/mpeg", new byte[]{1, 2, 3});
+    }
+
+    @Test
+    void uploadReturns201WithTrackCard() throws Exception {
+        when(library.upload(eq(USER), eq("Song"), eq("Artist"), eq("a.mp3"), eq(3L), any()))
+                .thenReturn(TRACK);
+
+        mvc.perform(multipart("/api/v1/tracks").file(audio())
+                        .param("title", "Song").param("author", "Artist"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(TRACK_ID.toString()))
+                .andExpect(jsonPath("$.title").value("Song"))
+                .andExpect(jsonPath("$.author").value("Artist"))
+                .andExpect(jsonPath("$.duration_seconds").value(215.5))
+                .andExpect(jsonPath("$.play_count").value(0))
+                .andExpect(jsonPath("$.cover_available").value(false));
+    }
+
+    // Три класса ошибок валидации → три кода из HLD
+    @ParameterizedTest
+    @CsvSource({"INVALID_FIELD,422", "UNSUPPORTED_FORMAT,415", "FILE_TOO_LARGE,413"})
+    void validationErrorsMapToHttpStatus(ValidationException.Kind kind, int expectedStatus) throws Exception {
+        when(library.upload(any(), any(), any(), any(), anyLong(), any()))
+                .thenThrow(new ValidationException(kind, "title", "Текст ошибки"));
+
+        mvc.perform(multipart("/api/v1/tracks").file(audio())
+                        .param("title", "Song").param("author", "Artist"))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.errors.title").value("Текст ошибки"));
+    }
+
+    @Test
+    void missingAudioPartIsPassedAsNoFile() throws Exception {
+        when(library.upload(any(), any(), any(), any(), anyLong(), any())).thenReturn(TRACK);
+
+        mvc.perform(multipart("/api/v1/tracks").param("title", "Song").param("author", "Artist"))
+                .andExpect(status().isCreated());
+
+        verify(library).upload(eq(USER), eq("Song"), eq("Artist"), isNull(), eq(0L), any());
+    }
+
+    @Test
+    void listReturnsOwnTracks() throws Exception {
+        when(library.list(USER)).thenReturn(List.of(TRACK));
+
+        mvc.perform(get("/api/v1/tracks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].title").value("Song"));
+    }
+}
