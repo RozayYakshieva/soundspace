@@ -1,0 +1,74 @@
+package com.soundspace.auth;
+
+import com.soundspace.common.IClock;
+import com.soundspace.common.ITokenGenerator;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+class SessionService {
+    static final Duration LIFETIME = Duration.ofDays(7);
+
+    private final UserAccountRepository accounts;
+    private final PasswordEncoder passwords;
+    private final SessionRepository sessions;
+    private final ITokenGenerator tokens;
+    private final IClock clock;
+    private final String dummyPasswordHash;
+
+    SessionService(UserAccountRepository accounts, PasswordEncoder passwords, SessionRepository sessions,
+                   ITokenGenerator tokens, IClock clock) {
+        this.accounts = accounts;
+        this.passwords = passwords;
+        this.sessions = sessions;
+        this.tokens = tokens;
+        this.clock = clock;
+        this.dummyPasswordHash = passwords.encode("unused-password");
+    }
+
+    Optional<String> login(String email, String password) {
+        if (email == null || password == null || email.isBlank() || email.indexOf('\0') >= 0) {
+            return Optional.empty();
+        }
+
+        Optional<UserAccount> account = accounts.findByEmailIgnoringCase(email.strip());
+        String passwordHash = account.map(UserAccount::passwordHash).orElse(dummyPasswordHash);
+        if (!passwords.matches(password, passwordHash) || account.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String token = tokens.newToken();
+        sessions.insert(hash(token), account.get().id(), clock.now().plus(LIFETIME));
+        return Optional.of(token);
+    }
+
+    Optional<AuthenticatedSession> authenticate(String token) {
+        String tokenHash = hash(token);
+        return sessions.findActiveUserId(tokenHash, clock.now())
+                .map(userId -> new AuthenticatedSession(userId, tokenHash));
+    }
+
+    void logout(AuthenticatedSession session) {
+        sessions.revoke(session.tokenHash());
+    }
+
+    private static String hash(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    record AuthenticatedSession(UUID userId, String tokenHash) {
+    }
+}
