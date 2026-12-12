@@ -34,10 +34,17 @@ class TrackUploadValidatorTest {
     // F_Library_4
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   ", "\t"})
+    @ValueSource(strings = {"   ", "\t", "\u00A0\u00A0", " \u00A0\t", "\u202F\u2007"})
     void blankTitleIsRejected(String title) {
         assertRejected(INVALID_FIELD, "Укажите название трека",
                 () -> validate(title, "Artist", "a.mp3", 1000));
+    }
+
+    @Test
+    void nonBreakingSpaceInsideTitleIsKept() {
+        ValidatedTrack result = validate("Song\u00A0Name", "Artist", "a.mp3", 1000);
+
+        assertEquals("Song\u00A0Name", result.title());
     }
 
     // F_Library_5: длина названия трека 100 / 101
@@ -55,7 +62,7 @@ class TrackUploadValidatorTest {
     // F_Library_6
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   "})
+    @ValueSource(strings = {"   ", "\u00A0\u00A0", " \u00A0\t", "\u202F\u2007"})
     void blankAuthorIsRejected(String author) {
         assertRejected(INVALID_FIELD, "Укажите автора трека",
                 () -> validate("Song", author, "a.mp3", 1000));
@@ -88,10 +95,12 @@ class TrackUploadValidatorTest {
                 () -> validate("Song", "Artist", filename, 1000));
     }
 
-    @Test
-    void missingFilenameIsRejected() {
-        assertRejected(UNSUPPORTED_FORMAT, "Неподдерживаемый формат файла",
-                () -> validate("Song", "Artist", null, 1000));
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    void missingFileIsRejectedAsInvalidField(String filename) {
+        assertRejected(INVALID_FIELD, "Выберите аудиофайл",
+                () -> validate("Song", "Artist", filename, 0));
     }
 
     // F_Library_3: граничные значения размера файла
