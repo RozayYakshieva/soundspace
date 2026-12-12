@@ -69,7 +69,10 @@ class PlaylistControllerTest {
 
     private static Stream<Arguments> invalidNames() {
         return Stream.of(
+                Arguments.of("", NAME_REQUIRED),
+                Arguments.of("null", NAME_REQUIRED),
                 Arguments.of("{}", NAME_REQUIRED),
+                Arguments.of("{\"owner_id\":\"ignored\"}", NAME_REQUIRED),
                 Arguments.of("{\"name\":null}", NAME_REQUIRED),
                 Arguments.of("{\"name\":\"\"}", NAME_REQUIRED),
                 Arguments.of("{\"name\":\"   \"}", NAME_REQUIRED),
@@ -79,6 +82,16 @@ class PlaylistControllerTest {
                 Arguments.of("{\"name\":\"" + "🎵".repeat(101) + "\"}", NAME_TOO_LONG),
                 Arguments.of("{\"name\":\"name\\u0000\"}", "Укажите корректное название плейлиста")
         );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"name\":123}", "{\"name\":true}", "{\"name\":[]}", "{\"name\":{}}",
+            "{\"name\":", "{\"name\":\"valid\"} {\"name\":\"extra\"}"})
+    void rejectsWrongTypesAndMalformedJsonBeforeCallingTheService(String body) throws Exception {
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
     }
 
     @Test

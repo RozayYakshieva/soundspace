@@ -3,14 +3,18 @@ package com.soundspace.playlist;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "playlists")
-class Playlist {
+class Playlist implements Persistable<UUID> {
     @Id
     private UUID id;
 
@@ -26,6 +30,9 @@ class Playlist {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Transient
+    private boolean newPlaylist = true;
+
     protected Playlist() {
     }
 
@@ -36,8 +43,20 @@ class Playlist {
         this.createdAt = createdAt;
     }
 
-    UUID id() {
+    @Override
+    public UUID getId() {
         return id;
+    }
+
+    @Override
+    public boolean isNew() {
+        return newPlaylist;
+    }
+
+    @PostLoad
+    @PostPersist
+    void markExisting() {
+        newPlaylist = false;
     }
 
     UUID ownerId() {
