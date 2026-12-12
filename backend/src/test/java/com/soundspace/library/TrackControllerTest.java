@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -20,6 +21,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 class TrackControllerTest {
 
@@ -28,6 +32,7 @@ class TrackControllerTest {
     private static final Track TRACK = new Track(TRACK_ID, USER, "Song", "Artist",
             new BigDecimal("215.5"), "audio/" + TRACK_ID + ".mp3", 3, AudioFormat.MP3,
             Instant.parse("2026-12-12T10:00:00Z"));
+    private static final byte[] BYTES = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
     private final LibraryService library = mock(LibraryService.class);
     private final ICurrentUser currentUser = mock(ICurrentUser.class);
@@ -92,5 +97,73 @@ class TrackControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].title").value("Song"));
+    }
+
+    private void givenAudio() {
+        when(library.openAudio(USER, TRACK_ID))
+                .thenReturn(new TrackAudio(new ByteArrayResource(BYTES), AudioFormat.MP3));
+    }
+
+    @Test
+    void streamReturnsWholeFileWithAudioContentType() throws Exception {
+        givenAudio();
+
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("audio/mpeg"))
+                .andExpect(header().string("Accept-Ranges", "bytes"))
+                .andExpect(content().bytes(BYTES));
+    }
+
+    // Перемотка (F_Player_4): сервер отдаёт только запрошенный кусок
+    @Test
+    void streamSupportsRangeRequests() throws Exception {
+        givenAudio();
+
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID).header("Range", "bytes=2-5"))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string("Content-Range", "bytes 2-5/10"))
+                .andExpect(content().bytes(new byte[]{2, 3, 4, 5}));
+    }
+
+    @Test
+    void rangeOutsideTheFileIs416() throws Exception {
+        givenAudio();
+
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID).header("Range", "bytes=100-200"))
+                .andExpect(status().isRequestedRangeNotSatisfiable());
+    }
+
+    @Test
+    void streamOfForeignTrackIs403() throws Exception {
+        when(library.openAudio(USER, TRACK_ID)).thenThrow(new TrackAccessDeniedException());
+
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+    }
+
+    @Test
+    void streamOfMissingTrackIs404() throws Exception {
+        when(library.openAudio(USER, TRACK_ID)).thenThrow(new TrackNotFoundException());
+
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteReturns204() throws Exception {
+        mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
+                .andExpect(status().isNoContent());
+
+        verify(library).delete(USER, TRACK_ID);
+    }
+
+    @Test
+    void deleteOfForeignTrackIs403() throws Exception {
+        doThrow(new TrackAccessDeniedException()).when(library).delete(USER, TRACK_ID);
+
+        mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
+                .andExpect(status().isForbidden());
     }
 }

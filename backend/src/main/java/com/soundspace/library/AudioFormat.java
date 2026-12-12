@@ -4,7 +4,18 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum AudioFormat {
-    MP3, WAV;
+    MP3("audio/mpeg"),
+    WAV("audio/wav");
+
+    private final String mimeType;
+
+    AudioFormat(String mimeType) {
+        this.mimeType = mimeType;
+    }
+
+    public String mimeType() {
+        return mimeType;
+    }
 
     public static Optional<AudioFormat> fromFilename(String filename) {
         if (filename == null) {

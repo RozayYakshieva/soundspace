@@ -35,4 +35,14 @@ class LibraryExceptionHandler {
         log.error("Ошибка файлового хранилища", e);
         return ResponseEntity.status(500).body(ApiErrors.of("server", "Внутренняя ошибка сервера"));
     }
+
+    @ExceptionHandler(TrackNotFoundException.class)
+    ResponseEntity<ApiErrors> notFound(TrackNotFoundException e) {
+        return ResponseEntity.status(404).body(ApiErrors.of("track", "Трек не найден"));
+    }
+
+    @ExceptionHandler(TrackAccessDeniedException.class)
+    ResponseEntity<ApiErrors> forbidden(TrackAccessDeniedException e) {
+        return ResponseEntity.status(403).body(ApiErrors.of("track", "Нет доступа к треку"));
+    }
 }
