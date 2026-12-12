@@ -5,6 +5,9 @@ import com.soundspace.common.IIdGenerator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
+import java.util.UUID;
+
 @Service
 class RegistrationService {
     private final UserAccountRepository accounts;
@@ -19,8 +22,10 @@ class RegistrationService {
         this.clock = clock;
     }
 
-    boolean register(String email, String name, String password) {
+    Optional<UUID> register(String email, String name, String password) {
         String passwordHash = passwordEncoder.encode(password);
-        return accounts.insertIfEmailAvailable(ids.newId(), email, name, passwordHash, clock.now()) == 1;
+        UUID userId = ids.newId();
+        int inserted = accounts.insertIfEmailAvailable(userId, email, name, passwordHash, clock.now());
+        return inserted == 1 ? Optional.of(userId) : Optional.empty();
     }
 }

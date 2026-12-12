@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 class RegistrationController {
@@ -28,13 +29,14 @@ class RegistrationController {
         this.registration = registration;
     }
 
-    @PostMapping("/api/auth/register")
-    ResponseEntity<RegistrationErrors> register(@Valid @RequestBody RegistrationRequest request) {
-        if (!registration.register(request.email(), request.name(), request.password())) {
+    @PostMapping("/api/v1/auth/register")
+    ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest request) {
+        var userId = registration.register(request.email(), request.name(), request.password());
+        if (userId.isEmpty()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(new RegistrationErrors(Map.of("email", "Адрес уже зарегистрирован")));
         }
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        return ResponseEntity.status(HttpStatus.CREATED).body(new RegisteredUser(userId.get()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -42,7 +44,7 @@ class RegistrationController {
         Map<String, String> errors = new HashMap<>();
         exception.getBindingResult().getFieldErrors().forEach(error ->
                 errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
-        return ResponseEntity.badRequest().body(new RegistrationErrors(errors));
+        return ResponseEntity.unprocessableContent().body(new RegistrationErrors(errors));
     }
 
     record RegistrationRequest(
@@ -65,6 +67,9 @@ class RegistrationController {
                 name = onlyWhitespace ? "" : name.strip();
             }
         }
+    }
+
+    record RegisteredUser(UUID id) {
     }
 
     record RegistrationErrors(Map<String, String> errors) {
