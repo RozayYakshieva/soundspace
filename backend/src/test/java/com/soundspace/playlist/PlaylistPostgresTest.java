@@ -2,15 +2,19 @@ package com.soundspace.playlist;
 
 import com.soundspace.SoundSpaceApplication;
 import com.soundspace.common.IClock;
+import com.soundspace.common.IIdGenerator;
 import jakarta.servlet.Filter;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,13 +41,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(classes = SoundSpaceApplication.class, properties = {
-        "spring.datasource.url=${SOUNDSPACE_TEST_DB_URL}",
-        "spring.datasource.username=${SOUNDSPACE_TEST_DB_USER:soundspace}",
-        "spring.datasource.password=${SOUNDSPACE_TEST_DB_PASSWORD:soundspace_dev}",
-        "soundspace.auth.allowed-origin=http://127.0.0.1:5173"
-})
-@EnabledIfEnvironmentVariable(named = "SOUNDSPACE_TEST_DB_URL", matches = "jdbc:postgresql:.+")
+@SpringBootTest(classes = SoundSpaceApplication.class,
+        properties = "soundspace.auth.allowed-origin=http://127.0.0.1:5173")
+@Import(PlaylistTestDatabase.class)
+@EnabledIfSystemProperty(named = "soundspace.integration", matches = "true")
 class PlaylistPostgresTest {
     private static final String PATH = "/api/v1/playlists";
     private static final String ORIGIN = "http://127.0.0.1:5173";
@@ -69,12 +71,16 @@ class PlaylistPostgresTest {
     @MockitoBean
     private IClock clock;
 
+    @MockitoBean
+    private IIdGenerator ids;
+
     private final List<UUID> registeredUsers = new ArrayList<>();
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         when(clock.now()).thenReturn(NOW);
+        when(ids.newId()).thenAnswer(call -> UUID.randomUUID());
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .defaultResponseCharacterEncoding(StandardCharsets.UTF_8)
                 .addFilters(security)
@@ -107,12 +113,7 @@ class PlaylistPostgresTest {
         String newestName = "🎵".repeat(100);
         UUID latestId = create(alice, "{\"name\":\"" + newestName + "\"}", newestName, later);
 
-        assertThat(jdbc.sql("SELECT owner_id, name, cover_key, created_at FROM playlists WHERE id = :id")
-                .param("id", firstId)
-                .query((row, rowNum) -> new StoredPlaylist(
-                        row.getObject("owner_id", UUID.class), row.getString("name"), row.getString("cover_key"),
-                        row.getObject("created_at", OffsetDateTime.class).toInstant()))
-                .single()).isEqualTo(new StoredPlaylist(alice.id(), firstName, null, NOW));
+        assertThat(storedPlaylist(firstId)).isEqualTo(new StoredPlaylist(alice.id(), firstName, null, NOW));
 
         mvc.perform(get(PATH).cookie(alice.cookie()))
                 .andExpect(status().isOk())
@@ -132,15 +133,42 @@ class PlaylistPostgresTest {
     void invalidNamesDoNotCreateDatabaseRows() throws Exception {
         TestUser user = registerAndLogin();
 
-        for (String invalid : List.of("{}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"  \"}",
+        for (String invalid : List.of("", "null", "{}", "{\"owner_id\":\"ignored\"}", "{\"name\":null}", "{\"name\":\"\"}", "{\"name\":\"  \"}",
                 "{\"name\":\"\\u00a0\"}", "{\"name\":\"" + "x".repeat(101) + "\"}")) {
             mvc.perform(jsonPost(PATH, invalid).cookie(user.cookie())).andExpect(status().is(422));
         }
 
-        assertThat(jdbc.sql("SELECT count(*) FROM playlists WHERE owner_id = :owner")
-                .param("owner", user.id()).query(Long.class).single()).isZero();
-        mvc.perform(get(PATH).cookie(user.cookie()))
-                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        assertNoPlaylists(user);
+    }
+
+    @Test
+    void wrongNameTypesAndMalformedJsonDoNotCreateDatabaseRows() throws Exception {
+        TestUser user = registerAndLogin();
+
+        for (String invalid : List.of("{\"name\":123}", "{\"name\":true}", "{\"name\":[]}",
+                "{\"name\":{}}", "{\"name\":")) {
+            mvc.perform(jsonPost(PATH, invalid).cookie(user.cookie())).andExpect(status().isBadRequest());
+        }
+
+        assertNoPlaylists(user);
+    }
+
+    @Test
+    void repeatedUuidCannotOverwriteAnotherOwnersPlaylist() throws Exception {
+        TestUser owner = registerAndLogin();
+        TestUser otherUser = registerAndLogin();
+        UUID id = create(owner, "{\"name\":\"Original\"}", "Original", NOW);
+        when(ids.newId()).thenReturn(id);
+        when(clock.now()).thenReturn(NOW.plusSeconds(1));
+
+        assertThatThrownBy(() -> mvc.perform(jsonPost(PATH, "{\"name\":\"Replacement\"}").cookie(otherUser.cookie())))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(storedPlaylist(id)).isEqualTo(new StoredPlaylist(owner.id(), "Original", null, NOW));
+        mvc.perform(get(PATH).cookie(owner.cookie())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id.toString()));
+        assertNoPlaylists(otherUser);
     }
 
     @Test
@@ -178,6 +206,22 @@ class PlaylistPostgresTest {
                 .andExpect(jsonPath("$.created_at").value(expectedTime.toString()))
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(json.readTree(response).get("id").asString());
+    }
+
+    private void assertNoPlaylists(TestUser user) throws Exception {
+        assertThat(jdbc.sql("SELECT count(*) FROM playlists WHERE owner_id = :owner")
+                .param("owner", user.id()).query(Long.class).single()).isZero();
+        mvc.perform(get(PATH).cookie(user.cookie()))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+
+    private StoredPlaylist storedPlaylist(UUID id) {
+        return jdbc.sql("SELECT owner_id, name, cover_key, created_at FROM playlists WHERE id = :id")
+                .param("id", id)
+                .query((row, rowNum) -> new StoredPlaylist(
+                        row.getObject("owner_id", UUID.class), row.getString("name"), row.getString("cover_key"),
+                        row.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .single();
     }
 
     private MockHttpServletRequestBuilder jsonPost(String path, String body) {
