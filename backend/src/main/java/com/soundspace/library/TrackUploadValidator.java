@@ -12,7 +12,7 @@ public class TrackUploadValidator {
     static final long MAX_AUDIO_BYTES = 50_000_000L;
 
     public ValidatedTrack validate(String title, String author, String filename, long fileSize) {
-        String cleanTitle = title == null ? "" : title.strip();
+        String cleanTitle = clean(title);
         if (cleanTitle.isEmpty()) {
             throw new ValidationException(INVALID_FIELD, "title", "Укажите название трека");
         }
@@ -20,12 +20,16 @@ public class TrackUploadValidator {
             throw new ValidationException(INVALID_FIELD, "title", "Название не должно превышать 100 символов");
         }
 
-        String cleanAuthor = author == null ? "" : author.strip();
+        String cleanAuthor = clean(author);
         if (cleanAuthor.isEmpty()) {
             throw new ValidationException(INVALID_FIELD, "author", "Укажите автора трека");
         }
         if (length(cleanAuthor) > MAX_AUTHOR_LENGTH) {
             throw new ValidationException(INVALID_FIELD, "author", "Имя автора не должно превышать 50 символов");
+        }
+
+        if (filename == null || filename.isBlank()) {
+            throw new ValidationException(INVALID_FIELD, "audio", "Выберите аудиофайл");
         }
 
         AudioFormat format = AudioFormat.fromFilename(filename)
@@ -39,6 +43,15 @@ public class TrackUploadValidator {
         }
 
         return new ValidatedTrack(cleanTitle, cleanAuthor, format);
+    }
+
+    private static String clean(String value) {
+        if (value == null) {
+            return "";
+        }
+        boolean blank = value.codePoints()
+                .allMatch(cp -> Character.isWhitespace(cp) || Character.isSpaceChar(cp));
+        return blank ? "" : value.strip();
     }
 
     private static int length(String s) {

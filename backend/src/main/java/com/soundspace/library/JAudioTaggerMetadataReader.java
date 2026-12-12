@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -34,8 +33,13 @@ public class JAudioTaggerMetadataReader implements IAudioMetadataReader {
             }
             AudioFile file = AudioFileIO.read(tmp.toFile());
             double seconds = file.getAudioHeader().getPreciseTrackLength();
-            return BigDecimal.valueOf(seconds).setScale(3, RoundingMode.HALF_UP);
+            // Без округления: любая положительная конечная длина корректна
+            if (!Double.isFinite(seconds) || seconds <= 0) {
+                throw new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла");
+            }
+            return BigDecimal.valueOf(seconds);
         } catch (CannotReadException | TagException | ReadOnlyFileException | InvalidAudioFrameException e) {
+
             // Расширение .mp3, а внутри не аудио => неподдерживаемый формат
             throw new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла");
         } catch (IOException e) {

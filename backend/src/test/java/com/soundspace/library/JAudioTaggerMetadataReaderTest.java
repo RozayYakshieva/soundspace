@@ -17,17 +17,28 @@ class JAudioTaggerMetadataReaderTest {
 
     private final JAudioTaggerMetadataReader reader = new JAudioTaggerMetadataReader();
 
-    @Test
-    void readsDurationOfWav() throws IOException {
-        // 8000 кадров при 8000 Гц = 1 секунда тишины
+    // WAV из тишины: 8000 кадров при 8000 Гц = 1 секунда
+    private static byte[] wav(int frames) throws IOException {
         var javaFormat = new javax.sound.sampled.AudioFormat(8000f, 8, 1, true, false);
-        var stream = new AudioInputStream(new ByteArrayInputStream(new byte[8000]), javaFormat, 8000);
+        var stream = new AudioInputStream(new ByteArrayInputStream(new byte[frames]), javaFormat, frames);
         var out = new ByteArrayOutputStream();
         AudioSystem.write(stream, AudioFileFormat.Type.WAVE, out);
+        return out.toByteArray();
+    }
 
-        BigDecimal duration = reader.readDurationSeconds(new ByteArrayResource(out.toByteArray()), AudioFormat.WAV);
+    @Test
+    void readsDurationOfWav() throws IOException {
+        BigDecimal duration = reader.readDurationSeconds(new ByteArrayResource(wav(8000)), AudioFormat.WAV);
 
         assertEquals(1.0, duration.doubleValue(), 0.05);
+    }
+
+    // Короткий корректный файл (1 кадр = 0,000125 с) не должен округляться до нуля
+    @Test
+    void shortWavKeepsExactDuration() throws IOException {
+        BigDecimal duration = reader.readDurationSeconds(new ByteArrayResource(wav(202)), AudioFormat.WAV);
+
+        assertEquals(0.02525, duration.doubleValue(), 0.000001);
     }
 
     @Test
