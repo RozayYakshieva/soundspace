@@ -101,7 +101,7 @@ public class LibraryService {
         try {
             storage.delete(key);
         } catch (RuntimeException e) {
-            log.warn("Could not delete file: ", key, e);
+            log.warn("Could not delete file: {}", key, e);
         }
     }
 }
