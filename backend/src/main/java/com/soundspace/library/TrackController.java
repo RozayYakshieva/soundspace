@@ -6,6 +6,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,13 +48,32 @@ class TrackController {
         return library.list(currentUser.userId()).stream().map(TrackResponse::from).toList();
     }
 
-    // Spring MVC для Resource вернет 206 или 416
     @GetMapping("/{id}/stream")
-    ResponseEntity<Resource> stream(@PathVariable UUID id) {
+    ResponseEntity<Resource> stream(
+            @PathVariable UUID id,
+            @RequestHeader HttpHeaders requestHeaders) throws IOException {
         TrackAudio audio = library.openAudio(currentUser.userId(), id);
+        Resource resource = audio.resource();
+
+        if (requestHeaders.getFirst(HttpHeaders.RANGE) != null
+                && !isRangeSatisfiable(requestHeaders, resource)) {
+            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + resource.contentLength())
+                    .build();
+        }
+
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(audio.format().mimeType()))
-                .body(audio.resource());
+                .body(resource);
+    }
+
+    private boolean isRangeSatisfiable(HttpHeaders headers, Resource resource) {
+        try {
+            return !HttpRange.toResourceRegions(headers.getRange(), resource).isEmpty();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     @DeleteMapping("/{id}")

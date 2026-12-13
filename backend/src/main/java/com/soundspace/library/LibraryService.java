@@ -6,6 +6,7 @@ import com.soundspace.storage.FileStorage;
 import com.soundspace.storage.StorageException;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,13 +81,16 @@ public class LibraryService {
         return new TrackAudio(audio, track.getFormat());
     }
 
+    @Transactional
     public void delete(UUID ownerId, UUID trackId) {
         Track track = findOwned(ownerId, trackId);
         tracks.delete(track);
-        deleteFileQuietly(track.getAudioKey());
+        tracks.flush();
+
         if (track.getCoverKey() != null) {
-            deleteFileQuietly(track.getCoverKey());
+            storage.delete(track.getCoverKey());
         }
+        storage.delete(track.getAudioKey());
     }
 
     private Track findOwned(UUID ownerId, UUID trackId) {
@@ -95,13 +99,5 @@ public class LibraryService {
             throw new TrackAccessDeniedException();
         }
         return track;
-    }
-
-    private void deleteFileQuietly(String key) {
-        try {
-            storage.delete(key);
-        } catch (RuntimeException e) {
-            log.warn("Could not delete file: {}", key, e);
-        }
     }
 }

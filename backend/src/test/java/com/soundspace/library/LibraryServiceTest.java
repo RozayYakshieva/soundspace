@@ -211,13 +211,16 @@ class LibraryServiceTest {
     }
 
     @Test
-    void failedFileDeletionDoesNotBringTrackBack() {
+    void deletePropagatesFileStorageFailure() {
         Track track = ownTrack();
         when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
         doThrow(new StorageException("disk error", null)).when(storage).delete(KEY);
 
-        assertDoesNotThrow(() -> service.delete(OWNER, TRACK_ID));
+        assertThrows(StorageException.class, () -> service.delete(OWNER, TRACK_ID));
 
-        verify(tracks).delete(track);
+        var order = inOrder(tracks, storage);
+        order.verify(tracks).delete(track);
+        order.verify(tracks).flush();
+        order.verify(storage).delete(KEY);
     }
 }

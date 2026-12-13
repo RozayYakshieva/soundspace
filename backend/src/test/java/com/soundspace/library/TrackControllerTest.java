@@ -130,8 +130,11 @@ class TrackControllerTest {
     void rangeOutsideTheFileIs416() throws Exception {
         givenAudio();
 
-        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID).header("Range", "bytes=100-200"))
-                .andExpect(status().isRequestedRangeNotSatisfiable());
+        mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID)
+                        .header("Range", "bytes=100-200"))
+                .andExpect(status().isRequestedRangeNotSatisfiable())
+                .andExpect(header().string("Content-Range", "bytes */10"))
+                .andExpect(content().bytes(new byte[0]));
     }
 
     @Test
