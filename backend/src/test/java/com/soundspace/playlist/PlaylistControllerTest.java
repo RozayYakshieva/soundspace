@@ -94,6 +94,36 @@ class PlaylistControllerTest {
         verifyNoInteractions(playlists);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "{}", "{\"track_id\":null}"})
+    void requiresTrackIdForPlaylistMembership(String body) throws Exception {
+        mvc.perform(post(PATH + "/{id}/tracks", ID).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.errors.track_id").value("Укажите трек"));
+
+        verifyNoInteractions(playlists);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"track_id\":\"\"}", "{\"track_id\":\"wrong\"}", "{\"track_id\":\"1-1-1-1-1\"}",
+            "{\"track_id\":\"AAAAAAAAAAAAAAAAAAAAAA==\"}", "{\"track_id\":123}"})
+    void requiresCanonicalTrackUuid(String body) throws Exception {
+        mvc.perform(post(PATH + "/{id}/tracks", ID).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.errors.track_id").value("Укажите корректный идентификатор трека"));
+
+        verifyNoInteractions(playlists);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"track_id\":[]}", "{\"track_id\":{}}", "{\"track_id\":"})
+    void rejectsInvalidJsonBeforeAddingTrack(String body) throws Exception {
+        mvc.perform(post(PATH + "/{id}/tracks", ID).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
     @Test
     void rejectsMalformedPlaylistIdBeforeCallingTheService() throws Exception {
         mvc.perform(get(PATH + "/not-a-uuid/tracks")).andExpect(status().isBadRequest());

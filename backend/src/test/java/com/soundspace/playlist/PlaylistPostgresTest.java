@@ -18,6 +18,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -25,15 +26,20 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
+import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,6 +71,9 @@ class PlaylistPostgresTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private JsonMapper json;
@@ -265,6 +274,181 @@ class PlaylistPostgresTest {
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
     }
 
+    @Test
+    void addsOwnedTrackAfterExistingPositionsAndReturnsTheTrackCard() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Append\"}", "Append", NOW);
+        UUID firstTrack = insertTrack(owner, "First");
+        UUID secondTrack = insertTrack(owner, "Second");
+        UUID newTrack = insertTrack(owner, "Added");
+        insertMembership(playlistId, secondTrack, 3_000_000_000L);
+        insertMembership(playlistId, firstTrack, 4);
+
+        mvc.perform(addTrack(playlistId, newTrack).cookie(owner.cookie()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(newTrack.toString()))
+                .andExpect(jsonPath("$.title").value("Added"))
+                .andExpect(jsonPath("$.duration_seconds").value(12.5));
+
+        assertThat(storedMembership(playlistId)).containsExactly(
+                new Membership(firstTrack, 4), new Membership(secondTrack, 3_000_000_000L),
+                new Membership(newTrack, 3_000_000_001L));
+        mvc.perform(get(PATH + "/{id}/tracks", playlistId).cookie(owner.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(
+                        firstTrack.toString(), secondTrack.toString(), newTrack.toString())));
+    }
+
+    @Test
+    void rejectsUnauthorizedOrInvalidAdditionsWithoutCreatingMemberships() throws Exception {
+        TestUser owner = registerAndLogin();
+        TestUser otherUser = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Private\"}", "Private", NOW);
+        UUID ownedTrack = insertTrack(owner, "Owned");
+        UUID otherTrack = insertTrack(otherUser, "Other");
+
+        mvc.perform(addTrack(playlistId, ownedTrack))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(addTrack(playlistId, ownedTrack).cookie(new Cookie(COOKIE_NAME, "unknown")))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(addTrack(playlistId, otherTrack).cookie(otherUser.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+        mvc.perform(addTrack(playlistId, otherTrack).cookie(owner.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+        mvc.perform(addTrack(UUID.randomUUID(), ownedTrack).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+        mvc.perform(addTrack(playlistId, UUID.randomUUID()).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+        mvc.perform(jsonPost(PATH + "/" + playlistId + "/tracks", "{}").cookie(owner.cookie()))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.errors.track_id").value("Укажите трек"));
+        assertThat(storedMembership(playlistId)).isEmpty();
+    }
+
+    @Test
+    void concurrentRequestsCannotAddTheSameTrackTwice() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Concurrent duplicate\"}", "Concurrent duplicate", NOW);
+        UUID trackId = insertTrack(owner, "Track");
+
+        var responses = addConcurrently(owner, playlistId, trackId, trackId);
+
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
+        var duplicate = responses.stream().filter(response -> response.getStatus() == 409).findFirst().orElseThrow();
+        assertThat(json.readTree(duplicate.getContentAsString()).at("/errors/track_id").asString())
+                .isEqualTo("Трек уже добавлен");
+        assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 1));
+    }
+
+    @Test
+    void concurrentRequestsCompeteForTheLastSlot() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Last slot\"}", "Last slot", NOW);
+        seedMemberships(owner, playlistId, 99);
+        UUID firstTrack = insertTrack(owner, "First candidate");
+        UUID secondTrack = insertTrack(owner, "Second candidate");
+
+        var responses = addConcurrently(owner, playlistId, firstTrack, secondTrack);
+
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
+        boolean firstWon = responses.getFirst().getStatus() == 201;
+        UUID winner = firstWon ? firstTrack : secondTrack;
+        UUID rejected = firstWon ? secondTrack : firstTrack;
+        var limit = firstWon ? responses.getLast() : responses.getFirst();
+        assertThat(json.readTree(limit.getContentAsString()).at("/errors/playlist").asString())
+                .isEqualTo("В плейлисте не может быть больше 100 треков");
+
+        var membership = storedMembership(playlistId);
+        assertThat(membership).hasSize(100);
+        assertThat(membership.getLast()).isEqualTo(new Membership(winner, 100));
+        assertThat(membership).extracting(Membership::trackId).doesNotContain(rejected);
+        mvc.perform(addTrack(playlistId, winner).cookie(owner.cookie()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errors.track_id").value("Трек уже добавлен"));
+        assertThat(storedMembership(playlistId)).isEqualTo(membership);
+    }
+
+    @Test
+    void returnsNotFoundWhenTrackDeletionCommitsDuringAddition() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Delete race\"}", "Delete race", NOW);
+        UUID trackId = insertTrack(owner, "Deleted");
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+             var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("DELETE FROM tracks WHERE id = ?")) {
+            connection.setAutoCommit(false);
+            statement.setObject(1, trackId);
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+            var adding = executor.submit(() -> mvc.perform(addTrack(playlistId, trackId).cookie(owner.cookie()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.errors.track").value("Трек не найден")));
+
+            awaitBlockedRequests(1);
+            connection.commit();
+            adding.get(15, TimeUnit.SECONDS);
+        }
+        assertThat(storedMembership(playlistId)).isEmpty();
+    }
+
+    private List<MockHttpServletResponse> addConcurrently(TestUser owner, UUID playlistId, UUID firstTrack,
+                                                          UUID secondTrack) throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+             var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("SELECT id FROM playlists WHERE id = ? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            statement.setObject(1, playlistId);
+            statement.execute();
+            var first = executor.submit(() -> mvc.perform(addTrack(playlistId, firstTrack).cookie(owner.cookie()))
+                    .andReturn().getResponse());
+            var second = executor.submit(() -> mvc.perform(addTrack(playlistId, secondTrack).cookie(owner.cookie()))
+                    .andReturn().getResponse());
+
+            awaitBlockedRequests(2);
+            connection.commit();
+            return List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+        }
+    }
+
+    private void awaitBlockedRequests(int count) {
+        await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.sql("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                """).query(Long.class).single() >= count);
+    }
+
+    private List<Membership> storedMembership(UUID playlistId) {
+        return jdbc.sql("SELECT track_id, position FROM playlist_tracks WHERE playlist_id = :id ORDER BY position")
+                .param("id", playlistId)
+                .query((row, rowNum) -> new Membership(row.getObject("track_id", UUID.class), row.getLong("position")))
+                .list();
+    }
+
+    private void seedMemberships(TestUser owner, UUID playlistId, int count) {
+        jdbc.sql("""
+                WITH seeded_tracks AS (
+                    INSERT INTO tracks (id, owner_id, title, author, duration_seconds, audio_key, file_size, format,
+                                        created_at)
+                    SELECT gen_random_uuid(), :owner, 'Existing', 'Artist', 12.5,
+                           'audio/' || gen_random_uuid() || '.mp3', 100, 'MP3', :createdAt
+                    FROM generate_series(1, :count)
+                    RETURNING id, upload_order
+                )
+                INSERT INTO playlist_tracks (playlist_id, track_id, position)
+                SELECT :playlist, id, row_number() OVER (ORDER BY upload_order) FROM seeded_tracks
+                """)
+                .param("owner", owner.id()).param("createdAt", OffsetDateTime.parse(NOW.toString()))
+                .param("count", count).param("playlist", playlistId).update();
+    }
+
+    private MockHttpServletRequestBuilder addTrack(UUID playlistId, UUID trackId) {
+        return jsonPost(PATH + "/" + playlistId + "/tracks", "{\"track_id\":\"" + trackId + "\"}");
+    }
+
     private UUID insertTrack(TestUser owner, String title) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
@@ -279,7 +463,7 @@ class PlaylistPostgresTest {
         return id;
     }
 
-    private void insertMembership(UUID playlistId, UUID trackId, int position) {
+    private void insertMembership(UUID playlistId, UUID trackId, long position) {
         jdbc.sql("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (:playlist, :track, :position)")
                 .param("playlist", playlistId).param("track", trackId).param("position", position).update();
     }
@@ -332,6 +516,9 @@ class PlaylistPostgresTest {
     }
 
     private record TestUser(UUID id, Cookie cookie) {
+    }
+
+    private record Membership(UUID trackId, long position) {
     }
 
     private record StoredPlaylist(UUID owner, String name, String coverKey, Instant createdAt) {
