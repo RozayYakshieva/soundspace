@@ -1,0 +1,185 @@
+/* frontend/src/pages/PlaylistsPage.css */
+
+.playlists-page {
+    margin-top: 2rem;
+    padding: 1.5rem;
+    background: var(--surface, #1e1e2e);
+    border-radius: 12px;
+    border: 1px solid var(--line, #2a2a3a);
+}
+
+.playlists-page h2 {
+    margin: 0 0 1.5rem;
+    font-size: 1.5rem;
+    color: var(--text, #f4f3f8);
+}
+
+/* Форма создания */
+.create-playlist-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+}
+
+.create-playlist-form label {
+    font-weight: 600;
+    color: var(--text, #f4f3f8);
+    font-size: 0.95rem;
+}
+
+.create-playlist-form input {
+    padding: 0.75rem 1rem;
+    background: var(--bg-2, #131318);
+    border: 1px solid var(--line, #343442);
+    border-radius: 8px;
+    color: var(--text, #f4f3f8);
+    font-size: 1rem;
+    transition: border-color 0.2s;
+}
+
+.create-playlist-form input:focus {
+    outline: none;
+    border-color: var(--violet, #8b5cf6);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+}
+
+.create-playlist-form input::placeholder {
+    color: var(--faint, #8e8ca3);
+}
+
+.create-playlist-form .form-hint {
+    font-size: 0.85rem;
+    color: var(--muted, #aba9be);
+    margin: 0;
+}
+
+.create-playlist-form .form-error {
+    color: var(--rose, #fb7185);
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+.create-playlist-form button {
+    padding: 0.75rem 1.5rem;
+    background: var(--grad-primary, linear-gradient(135deg, #6d28d9, #9333ea 50%, #c026d3));
+    color: var(--on-primary, #ffffff);
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    align-self: flex-start;
+}
+
+.create-playlist-form button:hover:not(:disabled) {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+.create-playlist-form button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Список плейлистов */
+.playlists-grid {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.playlist-card {
+    background: var(--surface-2, #282833);
+    border: 1px solid var(--line, #343442);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    transition: border-color 0.2s, transform 0.2s;
+}
+
+.playlist-card:hover {
+    border-color: var(--line-bright, #4a4a5e);
+    transform: translateY(-2px);
+}
+
+.playlist-cover {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--bg-2, #1a1a21);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+}
+
+.playlist-name {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text, #f4f3f8);
+    word-break: break-word;
+}
+
+.playlist-date {
+    font-size: 0.8rem;
+    color: var(--faint, #8e8ca3);
+}
+
+.playlists-empty {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--muted, #aba9be);
+}
+
+.playlists-empty p {
+    margin: 0.5rem 0;
+}
+
+.playlists-hint {
+    font-size: 0.9rem;
+    color: var(--faint, #8e8ca3);
+}
+
+/* Состояния загрузки и ошибки */
+.status {
+    text-align: center;
+    padding: 2rem;
+    color: var(--muted, #aba9be);
+}
+
+.status-error {
+    text-align: center;
+    padding: 2rem;
+}
+
+.status-error p {
+    color: var(--rose, #fb7185);
+    margin-bottom: 1rem;
+}
+
+.status-error button {
+    padding: 0.5rem 1rem;
+    background: var(--surface-2, #282833);
+    color: var(--text, #f4f3f8);
+    border: 1px solid var(--line, #343442);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.status-error button:hover {
+    background: var(--line, #343442);
+}
+
+/* Адаптивность */
+@media (max-width: 600px) {
+    .playlists-grid {
+        grid-template-columns: 1fr;
+    }
+}

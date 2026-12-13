@@ -6,6 +6,8 @@ import type { SessionUser } from "../auth-context";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
+import { PlaylistsPage } from "./PlaylistsPage";
+import './PlaylistsPage.css';
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -163,6 +165,11 @@ export default function LibraryPage({ user }: { user: SessionUser }) {
                         <p className="empty__text">Your uploaded tracks will appear here.</p>
                     </section>
                 ))}
+
+                <section aria-labelledby="playlists-heading">
+                    <h2 id="playlists-heading">Your playlists</h2>
+                    <PlaylistsPage />
+                </section>
 
                 <section className="tiles" aria-label="What SoundSpace offers">
                     <article className="tile">
