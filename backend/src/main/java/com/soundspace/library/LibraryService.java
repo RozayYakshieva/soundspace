@@ -3,8 +3,12 @@ package com.soundspace.library;
 import com.soundspace.common.IClock;
 import com.soundspace.common.IIdGenerator;
 import com.soundspace.storage.FileStorage;
+import com.soundspace.storage.StorageException;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -65,5 +69,35 @@ public class LibraryService {
 
     public List<Track> list(UUID ownerId) {
         return tracks.findByOwnerIdOrderByUploadOrderDesc(ownerId);
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(LibraryService.class);
+
+    public TrackAudio openAudio(UUID ownerId, UUID trackId) {
+        Track track = findOwned(ownerId, trackId);
+        Resource audio = storage.read(track.getAudioKey())
+                .orElseThrow(() -> new StorageException(
+                        "Audio file is missing for track: " + trackId, null));
+        return new TrackAudio(audio, track.getFormat());
+    }
+
+    @Transactional
+    public void delete(UUID ownerId, UUID trackId) {
+        Track track = findOwned(ownerId, trackId);
+        tracks.delete(track);
+        tracks.flush();
+
+        if (track.getCoverKey() != null) {
+            storage.delete(track.getCoverKey());
+        }
+        storage.delete(track.getAudioKey());
+    }
+
+    private Track findOwned(UUID ownerId, UUID trackId) {
+        Track track = tracks.findById(trackId).orElseThrow(TrackNotFoundException::new);
+        if (!track.getOwnerId().equals(ownerId)) {
+            throw new TrackAccessDeniedException();
+        }
+        return track;
     }
 }

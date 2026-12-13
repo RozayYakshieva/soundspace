@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.http.MediaType;
 
 @RestControllerAdvice
 class LibraryExceptionHandler {
@@ -35,4 +36,19 @@ class LibraryExceptionHandler {
         log.error("Ошибка файлового хранилища", e);
         return ResponseEntity.status(500).body(ApiErrors.of("server", "Внутренняя ошибка сервера"));
     }
+
+    @ExceptionHandler(TrackNotFoundException.class)
+    ResponseEntity<ApiErrors> notFound(TrackNotFoundException e) {
+        return ResponseEntity.status(404)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiErrors.of("track", "Трек не найден"));
+    }
+
+    @ExceptionHandler(TrackAccessDeniedException.class)
+    ResponseEntity<ApiErrors> forbidden(TrackAccessDeniedException e) {
+        return ResponseEntity.status(403)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiErrors.of("track", "Нет доступа к треку"));
+    }
+
 }

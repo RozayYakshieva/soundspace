@@ -5,6 +5,10 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,5 +46,39 @@ class TrackController {
     @GetMapping
     List<TrackResponse> list() {
         return library.list(currentUser.userId()).stream().map(TrackResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/stream")
+    ResponseEntity<Resource> stream(
+            @PathVariable UUID id,
+            @RequestHeader HttpHeaders requestHeaders) throws IOException {
+        TrackAudio audio = library.openAudio(currentUser.userId(), id);
+        Resource resource = audio.resource();
+
+        if (requestHeaders.getFirst(HttpHeaders.RANGE) != null
+                && !isRangeSatisfiable(requestHeaders, resource)) {
+            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + resource.contentLength())
+                    .build();
+        }
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(audio.format().mimeType()))
+                .body(resource);
+    }
+
+    private boolean isRangeSatisfiable(HttpHeaders headers, Resource resource) {
+        try {
+            return !HttpRange.toResourceRegions(headers.getRange(), resource).isEmpty();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@PathVariable UUID id) {
+        library.delete(currentUser.userId(), id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -3,6 +3,7 @@ package com.soundspace.library;
 import com.soundspace.common.IClock;
 import com.soundspace.common.IIdGenerator;
 import com.soundspace.storage.FileStorage;
+import com.soundspace.storage.StorageException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,7 @@ class LibraryServiceTest {
 
     private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID TRACK_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID OTHER_USER = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final String KEY = "audio/" + TRACK_ID + ".mp3";
     private static final Instant NOW = Instant.parse("2026-12-11T10:00:00Z");
     private static final Resource SAVED = new ByteArrayResource(new byte[]{1});
@@ -123,5 +125,102 @@ class LibraryServiceTest {
         when(tracks.findByOwnerIdOrderByUploadOrderDesc(OWNER)).thenReturn(List.of(track));
 
         assertEquals(List.of(track), service.list(OWNER));
+    }
+
+    private Track ownTrack() {
+        return new Track(TRACK_ID, OWNER, "Song", "Artist", BigDecimal.ONE,
+                KEY, 1000, AudioFormat.MP3, NOW);
+    }
+
+    @Test
+    void openAudioReturnsFileOfOwnTrack() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+        when(storage.read(KEY)).thenReturn(Optional.of(SAVED));
+
+        TrackAudio audio = service.openAudio(OWNER, TRACK_ID);
+
+        assertSame(SAVED, audio.resource());
+        assertEquals(AudioFormat.MP3, audio.format());
+    }
+
+    @Test
+    void openAudioOfMissingTrackIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(TrackNotFoundException.class, () -> service.openAudio(OWNER, TRACK_ID));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void openAudioOfForeignTrackIsForbidden() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        assertThrows(TrackAccessDeniedException.class, () -> service.openAudio(OTHER_USER, TRACK_ID));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void openAudioFailsWhenFileIsMissingInStorage() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+        when(storage.read(KEY)).thenReturn(Optional.empty());
+
+        assertThrows(StorageException.class, () -> service.openAudio(OWNER, TRACK_ID));
+    }
+
+    @Test
+    void deleteRemovesRecordAndFile() {
+        Track track = ownTrack();
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+
+        service.delete(OWNER, TRACK_ID);
+
+        verify(tracks).delete(track);
+        verify(storage).delete(KEY);
+    }
+
+    @Test
+    void deleteAlsoRemovesCoverFile() {
+        Track track = mock(Track.class);
+        when(track.getOwnerId()).thenReturn(OWNER);
+        when(track.getAudioKey()).thenReturn(KEY);
+        when(track.getCoverKey()).thenReturn("covers/c.png");
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+
+        service.delete(OWNER, TRACK_ID);
+
+        verify(storage).delete(KEY);
+        verify(storage).delete("covers/c.png");
+    }
+
+    @Test
+    void deleteOfForeignTrackChangesNothing() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        assertThrows(TrackAccessDeniedException.class, () -> service.delete(OTHER_USER, TRACK_ID));
+
+        verify(tracks, never()).delete(any(Track.class));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void deleteOfMissingTrackIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(TrackNotFoundException.class, () -> service.delete(OWNER, TRACK_ID));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void deletePropagatesFileStorageFailure() {
+        Track track = ownTrack();
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+        doThrow(new StorageException("disk error", null)).when(storage).delete(KEY);
+
+        assertThrows(StorageException.class, () -> service.delete(OWNER, TRACK_ID));
+
+        var order = inOrder(tracks, storage);
+        order.verify(tracks).delete(track);
+        order.verify(tracks).flush();
+        order.verify(storage).delete(KEY);
     }
 }
