@@ -74,7 +74,7 @@ public class LibraryService {
     private static final Logger log = LoggerFactory.getLogger(LibraryService.class);
 
     public TrackAudio openAudio(UUID ownerId, UUID trackId) {
-        Track track = findOwned(ownerId, trackId);
+        Track track = getOwned(ownerId, trackId);
         Resource audio = storage.read(track.getAudioKey())
                 .orElseThrow(() -> new StorageException(
                         "Audio file is missing for track: " + trackId, null));
@@ -83,7 +83,7 @@ public class LibraryService {
 
     @Transactional
     public void delete(UUID ownerId, UUID trackId) {
-        Track track = findOwned(ownerId, trackId);
+        Track track = getOwned(ownerId, trackId);
         tracks.delete(track);
         tracks.flush();
 
@@ -93,7 +93,7 @@ public class LibraryService {
         storage.delete(track.getAudioKey());
     }
 
-    private Track findOwned(UUID ownerId, UUID trackId) {
+    public Track getOwned(UUID ownerId, UUID trackId) {
         Track track = tracks.findById(trackId).orElseThrow(TrackNotFoundException::new);
         if (!track.getOwnerId().equals(ownerId)) {
             throw new TrackAccessDeniedException();

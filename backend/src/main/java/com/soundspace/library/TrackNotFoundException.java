@@ -1,4 +1,10 @@
 package com.soundspace.library;
 
-public class TrackNotFoundException extends RuntimeException {
+import com.soundspace.common.NotFoundException;
+
+public class TrackNotFoundException extends NotFoundException {
+
+    public TrackNotFoundException() {
+        super("track", "Трек не найден");
+    }
 }

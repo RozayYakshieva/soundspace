@@ -1,6 +1,7 @@
 package com.soundspace.library;
 
 import com.soundspace.common.ICurrentUser;
+import com.soundspace.common.CommonExceptionHandler;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

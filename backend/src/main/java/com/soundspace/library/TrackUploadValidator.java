@@ -45,7 +45,7 @@ public class TrackUploadValidator {
         return new ValidatedTrack(cleanTitle, cleanAuthor, format);
     }
 
-    private static String clean(String value) {
+    static String clean(String value) {
         if (value == null) {
             return "";
         }
@@ -54,7 +54,7 @@ public class TrackUploadValidator {
         return blank ? "" : value.strip();
     }
 
-    private static int length(String s) {
+    static int length(String s) {
         return s.codePointCount(0, s.length());
     }
 }
