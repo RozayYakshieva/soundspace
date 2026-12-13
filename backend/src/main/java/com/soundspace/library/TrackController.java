@@ -1,14 +1,15 @@
 package com.soundspace.library;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.soundspace.common.ICurrentUser;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,12 @@ class TrackController {
         return library.list(currentUser.userId()).stream().map(TrackResponse::from).toList();
     }
 
+    @PatchMapping("/{id}")
+    TrackResponse update(@PathVariable UUID id, @RequestBody UpdateTrackRequest request) {
+        Track track = library.updateMetadata(currentUser.userId(), id, request.genre(), request.albumTitle());
+        return TrackResponse.from(track);
+    }
+
     @GetMapping("/{id}/stream")
     ResponseEntity<Resource> stream(
             @PathVariable UUID id,
@@ -80,5 +87,8 @@ class TrackController {
     ResponseEntity<Void> delete(@PathVariable UUID id) {
         library.delete(currentUser.userId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    record UpdateTrackRequest(String genre, @JsonProperty("album_title") String albumTitle) {
     }
 }

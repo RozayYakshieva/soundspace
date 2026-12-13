@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-record TrackResponse(
+public record TrackResponse(
         UUID id,
         String title,
         String author,
@@ -17,7 +17,7 @@ record TrackResponse(
         @JsonProperty("cover_available") boolean coverAvailable,
         @JsonProperty("created_at") Instant createdAt
 ) {
-    static TrackResponse from(Track t) {
+    public static TrackResponse from(Track t) {
         return new TrackResponse(t.getId(), t.getTitle(), t.getAuthor(), t.getGenre(),
                 t.getAlbumTitle(), t.getDurationSeconds(), t.getPlayCount(),
                 t.getCoverKey() != null, t.getCreatedAt());

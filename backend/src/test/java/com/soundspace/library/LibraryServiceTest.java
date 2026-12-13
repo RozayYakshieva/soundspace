@@ -43,7 +43,8 @@ class LibraryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LibraryService(new TrackUploadValidator(), storage, metadata, tracks, ids, clock);
+        service = new LibraryService(new TrackUploadValidator(), new TrackMetadataValidator(),
+                storage, metadata, tracks, ids, clock);
         lenient().when(ids.newId()).thenReturn(TRACK_ID);
         lenient().when(clock.now()).thenReturn(NOW);
     }
@@ -51,6 +52,11 @@ class LibraryServiceTest {
     private Track upload() {
         return service.upload(OWNER, " Song ", "Artist", "song.mp3", 1000,
                 new ByteArrayInputStream(new byte[]{1}));
+    }
+
+    private Track ownTrack() {
+        return new Track(TRACK_ID, OWNER, "Song", "Artist", BigDecimal.ONE,
+                KEY, 1000, AudioFormat.MP3, NOW);
     }
 
     @Test
@@ -120,16 +126,118 @@ class LibraryServiceTest {
 
     @Test
     void listReturnsOwnTracksFromRepository() {
-        Track track = new Track(TRACK_ID, OWNER, "Song", "Artist", BigDecimal.ONE,
-                KEY, 1000, AudioFormat.MP3, NOW);
+        Track track = ownTrack();
         when(tracks.findByOwnerIdOrderByUploadOrderDesc(OWNER)).thenReturn(List.of(track));
 
         assertEquals(List.of(track), service.list(OWNER));
     }
 
-    private Track ownTrack() {
-        return new Track(TRACK_ID, OWNER, "Song", "Artist", BigDecimal.ONE,
-                KEY, 1000, AudioFormat.MP3, NOW);
+    @Test
+    void getOwnedReturnsOwnTrack() {
+        Track track = ownTrack();
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+
+        assertSame(track, service.getOwned(OWNER, TRACK_ID));
+    }
+
+    @Test
+    void getOwnedOfMissingTrackIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(TrackNotFoundException.class, () -> service.getOwned(OWNER, TRACK_ID));
+    }
+
+    @Test
+    void getOwnedOfForeignTrackIsForbidden() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        assertThrows(TrackAccessDeniedException.class, () -> service.getOwned(OTHER_USER, TRACK_ID));
+    }
+
+    @Test
+    void updateMetadataSetsGenreAndAlbum() {
+        Track track = ownTrack();
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+        when(tracks.save(any(Track.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Track result = service.updateMetadata(OWNER, TRACK_ID, "  Rock ", "Album");
+
+        assertEquals("Rock", result.getGenre());
+        assertEquals("Album", result.getAlbumTitle());
+        verify(tracks).save(track);
+    }
+
+    @Test
+    void updateMetadataKeepsFieldsThatWereNotSent() {
+        Track track = ownTrack();
+        track.changeAlbumTitle("Old album");
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+        when(tracks.save(any(Track.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Track result = service.updateMetadata(OWNER, TRACK_ID, "Rock", null);
+
+        assertEquals("Rock", result.getGenre());
+        assertEquals("Old album", result.getAlbumTitle());
+    }
+
+    @Test
+    void updateMetadataClearsFieldsSentAsBlank() {
+        Track track = ownTrack();
+        track.changeGenre("Rock");
+        track.changeAlbumTitle("Old album");
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+        when(tracks.save(any(Track.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Track result = service.updateMetadata(OWNER, TRACK_ID, "", "\u00A0");
+
+        assertNull(result.getGenre());
+        assertNull(result.getAlbumTitle());
+    }
+
+    @Test
+    void updateMetadataWithoutFieldsChangesNothing() {
+        Track track = ownTrack();
+        track.changeGenre("Rock");
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+        when(tracks.save(any(Track.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Track result = service.updateMetadata(OWNER, TRACK_ID, null, null);
+
+        assertEquals("Rock", result.getGenre());
+        assertNull(result.getAlbumTitle());
+    }
+
+    @Test
+    void updateMetadataRejectsTooLongValueAndChangesNothing() {
+        Track track = ownTrack();
+        track.changeAlbumTitle("Old album");
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(track));
+
+        ValidationException e = assertThrows(ValidationException.class,
+                () -> service.updateMetadata(OWNER, TRACK_ID, "Rock", "a".repeat(51)));
+
+        assertEquals("album_title", e.getField());
+        assertNull(track.getGenre());                      // допустимый жанр тоже не применился
+        assertEquals("Old album", track.getAlbumTitle());
+        verify(tracks, never()).save(any(Track.class));
+    }
+
+    @Test
+    void updateMetadataOfForeignTrackIsForbidden() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        assertThrows(TrackAccessDeniedException.class,
+                () -> service.updateMetadata(OTHER_USER, TRACK_ID, "Rock", null));
+
+        verify(tracks, never()).save(any(Track.class));
+    }
+
+    @Test
+    void updateMetadataOfMissingTrackIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(TrackNotFoundException.class,
+                () -> service.updateMetadata(OWNER, TRACK_ID, "Rock", null));
     }
 
     @Test

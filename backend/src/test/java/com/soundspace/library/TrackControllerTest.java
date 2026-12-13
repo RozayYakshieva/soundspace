@@ -1,12 +1,14 @@
 package com.soundspace.library;
 
+import com.soundspace.common.CommonExceptionHandler;
 import com.soundspace.common.ICurrentUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -17,13 +19,14 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class TrackControllerTest {
 
@@ -42,12 +45,17 @@ class TrackControllerTest {
     void setUp() {
         when(currentUser.userId()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(new TrackController(library, currentUser))
-                .setControllerAdvice(new LibraryExceptionHandler())
+                .setControllerAdvice(new LibraryExceptionHandler(), new CommonExceptionHandler())
                 .build();
     }
 
     private static MockMultipartFile audio() {
         return new MockMultipartFile("audio", "a.mp3", "audio/mpeg", new byte[]{1, 2, 3});
+    }
+
+    private void givenAudio() {
+        when(library.openAudio(USER, TRACK_ID))
+                .thenReturn(new TrackAudio(new ByteArrayResource(BYTES), AudioFormat.MP3));
     }
 
     @Test
@@ -99,9 +107,75 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$[0].title").value("Song"));
     }
 
-    private void givenAudio() {
-        when(library.openAudio(USER, TRACK_ID))
-                .thenReturn(new TrackAudio(new ByteArrayResource(BYTES), AudioFormat.MP3));
+    @Test
+    void patchReturnsUpdatedCard() throws Exception {
+        Track updated = new Track(TRACK_ID, USER, "Song", "Artist", BigDecimal.ONE,
+                "audio/" + TRACK_ID + ".mp3", 3, AudioFormat.MP3, Instant.parse("2026-12-12T10:00:00Z"));
+        updated.changeGenre("Rock");
+        updated.changeAlbumTitle("Album");
+        when(library.updateMetadata(USER, TRACK_ID, "Rock", "Album")).thenReturn(updated);
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"genre\":\"Rock\",\"album_title\":\"Album\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.genre").value("Rock"))
+                .andExpect(jsonPath("$.album_title").value("Album"));
+    }
+
+    @Test
+    void patchWithOnlyGenrePassesNullForTheOtherField() throws Exception {
+        when(library.updateMetadata(USER, TRACK_ID, "Rock", null)).thenReturn(TRACK);
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"genre\":\"Rock\"}"))
+                .andExpect(status().isOk());
+
+        verify(library).updateMetadata(USER, TRACK_ID, "Rock", null);
+    }
+
+    @Test
+    void patchWithEmptyObjectPassesNullForBothFields() throws Exception {
+        when(library.updateMetadata(USER, TRACK_ID, null, null)).thenReturn(TRACK);
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+
+        verify(library).updateMetadata(USER, TRACK_ID, null, null);
+    }
+
+    @Test
+    void patchWithTooLongValueIs422() throws Exception {
+        when(library.updateMetadata(eq(USER), eq(TRACK_ID), any(), any()))
+                .thenThrow(new ValidationException(ValidationException.Kind.INVALID_FIELD,
+                        "genre", "Жанр не должен превышать 50 символов"));
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"genre\":\"x\"}"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.errors.genre").value("Жанр не должен превышать 50 символов"));
+    }
+
+    @Test
+    void patchOfForeignTrackIs403() throws Exception {
+        when(library.updateMetadata(eq(USER), eq(TRACK_ID), any(), any()))
+                .thenThrow(new TrackAccessDeniedException());
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"genre\":\"Rock\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+    }
+
+    @Test
+    void patchOfMissingTrackIs404() throws Exception {
+        when(library.updateMetadata(eq(USER), eq(TRACK_ID), any(), any()))
+                .thenThrow(new TrackNotFoundException());
+
+        mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"genre\":\"Rock\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
     }
 
     @Test
@@ -115,7 +189,6 @@ class TrackControllerTest {
                 .andExpect(content().bytes(BYTES));
     }
 
-    // Перемотка (F_Player_4): сервер отдаёт только запрошенный кусок
     @Test
     void streamSupportsRangeRequests() throws Exception {
         givenAudio();
@@ -151,7 +224,8 @@ class TrackControllerTest {
         when(library.openAudio(USER, TRACK_ID)).thenThrow(new TrackNotFoundException());
 
         mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
     }
 
     @Test
@@ -167,6 +241,16 @@ class TrackControllerTest {
         doThrow(new TrackAccessDeniedException()).when(library).delete(USER, TRACK_ID);
 
         mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+    }
+
+    @Test
+    void deleteOfMissingTrackIs404() throws Exception {
+        doThrow(new TrackNotFoundException()).when(library).delete(USER, TRACK_ID);
+
+        mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
     }
 }
