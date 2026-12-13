@@ -11,6 +11,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 interface SessionRepository extends Repository<UserSession, String> {
+    interface SessionDetails {
+        UUID getUserId();
+        String getEmail();
+        String getName();
+        Instant getExpiresAt();
+    }
+
+    @Query("""
+            select account.id as userId, account.email as email, account.name as name, session.expiresAt as expiresAt
+            from UserSession session, UserAccount account
+            where account.id = session.userId and session.tokenHash = :tokenHash and session.expiresAt > :now
+            """)
+    Optional<SessionDetails> findActiveDetails(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+
     @Modifying
     @Transactional
     @Query(value = """
