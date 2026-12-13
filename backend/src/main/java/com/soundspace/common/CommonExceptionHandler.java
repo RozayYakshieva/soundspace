@@ -3,6 +3,7 @@ package com.soundspace.common;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.MediaType;
 
 @RestControllerAdvice
 public class CommonExceptionHandler {
@@ -21,4 +22,3 @@ public class CommonExceptionHandler {
                 .body(ApiErrors.of(e.getField(), e.getMessage()));
     }
 }
-
