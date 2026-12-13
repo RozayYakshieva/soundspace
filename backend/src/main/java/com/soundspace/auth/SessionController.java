@@ -1,9 +1,11 @@
 package com.soundspace.auth;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +28,14 @@ class SessionController {
                     .body(AuthErrors.auth("Неверный адрес электронной почты или пароль"));
         }
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.issue(token.get()).toString()).build();
+    }
+
+    @GetMapping("/api/v1/auth/session")
+    ResponseEntity<?> currentSession(@AuthenticationPrincipal SessionService.AuthenticatedSession session) {
+        return sessions.currentSession(session)
+                .<ResponseEntity<?>>map(current -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(current))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(AuthErrors.auth("Требуется вход в систему")));
     }
 
     @PostMapping("/api/v1/auth/logout")

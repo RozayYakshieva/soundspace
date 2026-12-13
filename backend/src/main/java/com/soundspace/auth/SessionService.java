@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +55,19 @@ class SessionService {
         String tokenHash = hash(token);
         return sessions.findActiveUserId(tokenHash, clock.now())
                 .map(userId -> new AuthenticatedSession(userId, tokenHash));
+    }
+
+    Optional<CurrentSession> currentSession(AuthenticatedSession session) {
+        Instant now = clock.now();
+        return sessions.findActiveDetails(session.tokenHash(), now)
+                .map(details -> {
+                    Instant expiresAt = details.getExpiresAt();
+                    return new CurrentSession(details.getUserId(), details.getEmail(), details.getName(),
+                            expiresAt.minus(LIFETIME).toEpochMilli(), expiresAt.toEpochMilli(), now.toEpochMilli());
+                });
+    }
+
+    record CurrentSession(UUID userId, String email, String name, long issuedAt, long expiresAt, long serverTime) {
     }
 
     void logout(AuthenticatedSession session) {

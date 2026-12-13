@@ -1,122 +1,91 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { AuthProvider } from "./AuthProvider";
+import { useAuth } from "./auth-context";
+import { Equalizer } from "./components/Equalizer";
+import { NoticeBanner } from "./components/NoticeBanner";
+import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons";
+import LibraryPage from "./pages/LibraryPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import "./App.css";
 
-function App() {
-  const [count, setCount] = useState(0)
-
+function AuthScreen() {
+  const { authView, notice, dismissNotice } = useAuth();
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+      <div className="auth">
+        <aside className="auth__hero">
+          <div className="brand">
+          <span className="brand__mark">
+            <NoteIcon size={22} />
+          </span>
+            <span className="brand__name">SoundSpace</span>
+          </div>
+          <h1 className="auth__title">
+            Your music.
+            <br />
+            <span className="grad-text">Your space.</span>
+          </h1>
+          <p className="auth__lead">
+            A personal track library: store, organize, search and play — all in one place.
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
+          <div className="auth__stage" aria-hidden="true">
+            <div className="vinyl">
+              <div className="vinyl__label">
+                <NoteIcon size={26} />
+              </div>
+            </div>
+            <Equalizer bars={28} className="auth__eq" />
+          </div>
+          <ul className="auth__features">
             <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
+              <UploadIcon size={18} /> Upload and store tracks
             </li>
             <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
+              <ListIcon size={18} /> Playlists for every mood
+            </li>
+            <li>
+              <SearchIcon size={18} /> Search by title and artist
+            </li>
+            <li>
+              <PlayIcon size={18} /> A player right in your browser
             </li>
           </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        </aside>
+        <main className="auth__panel">
+          {notice && <NoticeBanner notice={notice} onDismiss={dismissNotice} />}
+          <div className="card" key={authView}>
+            {authView === "login" ? <LoginPage /> : <RegisterPage />}
+          </div>
+          <p className="auth__foot">SoundSpace · personal music library</p>
+        </main>
+      </div>
+  );
 }
 
-export default App
+function Shell() {
+  const { user, checkingSession, sessionError, retrySession } = useAuth();
+
+  if (checkingSession || sessionError) {
+    return (
+        <main className="lib-main" aria-busy={checkingSession}>
+          {checkingSession ? (
+              <p role="status">Checking your session…</p>
+          ) : (
+              <>
+                <p role="alert">{sessionError}</p>
+                <button type="button" className="btn btn--ghost" onClick={retrySession}>Try again</button>
+              </>
+          )}
+        </main>
+    );
+  }
+
+  return user ? <LibraryPage key={user.id} user={user} /> : <AuthScreen />;
+}
+
+export default function App() {
+  return (
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+  );
+}
