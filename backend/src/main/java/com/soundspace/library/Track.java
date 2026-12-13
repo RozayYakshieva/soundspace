@@ -82,6 +82,10 @@ public class Track {
         this.albumTitle = albumTitle;
     }
 
+    public void changeCoverKey(String coverKey) {
+        this.coverKey = coverKey;
+    }
+
     public UUID getId() { return id; }
     public UUID getOwnerId() { return ownerId; }
     public String getTitle() { return title; }
