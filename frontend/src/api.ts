@@ -115,3 +115,39 @@ export async function listTracks(signal: AbortSignal): Promise<Track[]> {
     if (!Array.isArray(body) || !body.every(isTrack)) throw invalidResponse(response);
     return body;
 }
+
+export async function uploadTrack(file: File, title: string, author: string): Promise<void> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("title", title);
+    formData.append("author", author);
+
+    let response: Response;
+    try {
+        response = await fetch("/api/v1/tracks", {
+            method: "POST",
+            credentials: "same-origin",
+            body: formData,
+        });
+    } catch {
+        throw new ApiError(0, { network: NETWORK_ERROR });
+    }
+
+    if (response.status === 204 || response.status === 201 || response.status === 200) {
+        return;
+    }
+
+    const body: unknown = await response.json().catch(() => null);
+    const errors = (body as { errors?: FieldErrors } | null)?.errors ?? {};
+
+    // Fallback if backend returns { error: "message" } instead of { errors: { field: "message" } }
+    const mappedErrors: FieldErrors = {};
+    if (Object.keys(errors).length === 0 && body && typeof body === "object" && "error" in body) {
+        const raw = (body as { error: unknown }).error;
+        mappedErrors.file = typeof raw === "string" ? raw : String(raw);
+    } else {
+        Object.assign(mappedErrors, errors);
+    }
+
+    throw new ApiError(response.status, mappedErrors);
+}

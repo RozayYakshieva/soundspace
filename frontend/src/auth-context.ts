@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface SessionUser {
     id: string;
