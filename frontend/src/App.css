@@ -534,18 +534,7 @@
   transition: border-color 0.15s, transform 0.15s;
 }
 
-.track-card:hover {
-  border-color: var(--line-bright);
-}
 
-/*.track-list div {*/
-/*  display: grid;*/
-/*  overflow-wrap: anywhere;*/
-/*}*/
-
-/*.track-list span {*/
-/*  color: var(--muted);*/
-/*}*/
 
 .empty {
   text-align: center;

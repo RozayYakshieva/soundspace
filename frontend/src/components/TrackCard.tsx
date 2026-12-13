@@ -15,8 +15,8 @@ export function TrackCard({ track }: { track: Track }) {
             <div className="track-card__meta">
                 <strong className="track-card__title">{track.title}</strong>
                 <span className="track-card__author">
-                    {track.author}{track.genre && ` · ${track.genre}`}
-                </span>
+        &middot; {track.author}{track.genre && ` · ${track.genre}`}
+    </span>
             </div>
             <time className="track-card__duration" dateTime={`PT${track.duration_seconds}S`}>
                 {formatDuration(track.duration_seconds)}
