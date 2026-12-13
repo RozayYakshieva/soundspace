@@ -1,0 +1,130 @@
+import { useEffect, useRef, useState } from "react";
+import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
+import { Equalizer } from "../components/Equalizer";
+import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
+
+const dateFmt = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+});
+
+export default function LibraryPage() {
+    const { user, signOut } = useAuth();
+    const [pending, setPending] = useState(false);
+    const [now, setNow] = useState(() => Date.now());
+    const headingRef = useRef<HTMLHeadingElement>(null);
+
+    useEffect(() => {
+        headingRef.current?.focus();
+        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+
+    if (!user) return null;
+
+    const displayName = user.name ?? user.email.split("@")[0];
+    const expiresAt = user.issuedAt + SESSION_LIFETIME_MS;
+    const remaining = Math.max(0, expiresAt - now);
+    const fraction = Math.max(0, Math.min(1, remaining / SESSION_LIFETIME_MS));
+
+    async function handleLogout() {
+        if (pending) return;
+        setPending(true);
+        await signOut();
+    }
+
+    return (
+        <div className="lib">
+            <header className="lib-header">
+                <div className="lib-header__inner">
+                    <div className="brand">
+            <span className="brand__mark">
+              <NoteIcon size={20} />
+            </span>
+                        <span className="brand__name">SoundSpace</span>
+                    </div>
+                    <Equalizer bars={5} className="equalizer--mini" />
+                    <div className="lib-user">
+            <span className="lib-user__avatar" aria-hidden="true">
+              {displayName.charAt(0).toUpperCase()}
+            </span>
+                        <span className="lib-user__meta">
+              <strong>{displayName}</strong>
+              <small>{user.email}</small>
+            </span>
+                    </div>
+                    <button className="btn btn--ghost" onClick={handleLogout} disabled={pending} aria-busy={pending}>
+                        {pending ? <SpinnerIcon size={18} /> : <LogoutIcon size={18} />} Log out
+                    </button>
+                </div>
+            </header>
+
+            <main className="lib-main">
+                <h1 className="lib-greeting" tabIndex={-1} ref={headingRef}>
+                    Welcome back, {displayName}!
+                </h1>
+
+                <section className="session" aria-label="Session status">
+                    <div className="session__row">
+                        <span className="session__dot" aria-hidden="true" />
+                        <strong>Session active</strong>
+                        <span className="session__email">{user.email}</span>
+                    </div>
+                    <div
+                        className="session__bar"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(fraction * 100)}
+                        aria-label="Time remaining in session"
+                    >
+                        <span className="session__fill" style={{ width: `${fraction * 100}%` }} />
+                    </div>
+                    <p className="session__meta">
+                        Signed in {dateFmt.format(user.issuedAt)} · session valid until {dateFmt.format(expiresAt)}
+                    </p>
+                </section>
+
+                <section className="empty">
+                    <div className="empty__stage" aria-hidden="true">
+                        <div className="vinyl vinyl--small">
+                            <div className="vinyl__label">
+                                <NoteIcon size={20} />
+                            </div>
+                        </div>
+                    </div>
+                    <h2 className="empty__title">Your library is empty</h2>
+                    <p className="empty__text">
+                        Your tracks will live here. Upload music, build playlists and find anything in seconds.
+                    </p>
+                </section>
+
+                <section className="tiles" aria-label="What SoundSpace offers">
+                    <article className="tile">
+            <span className="tile__icon tile__icon--violet">
+              <UploadIcon size={20} />
+            </span>
+                        <h3>Track uploads</h3>
+                        <p>Keep audio files in your own space and listen from anywhere.</p>
+                    </article>
+                    <article className="tile">
+            <span className="tile__icon tile__icon--orchid">
+              <ListIcon size={20} />
+            </span>
+                        <h3>Playlists</h3>
+                        <p>Group tracks into collections for a mood, a task or a moment.</p>
+                    </article>
+                    <article className="tile">
+            <span className="tile__icon tile__icon--iris">
+              <SearchIcon size={20} />
+            </span>
+                        <h3>Instant search</h3>
+                        <p>Find music by track title or artist in an instant.</p>
+                    </article>
+                </section>
+            </main>
+        </div>
+    );
+}
