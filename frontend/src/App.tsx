@@ -61,25 +61,30 @@ function AuthScreen() {
   );
 }
 
+// function Shell() {
+//   const { user, checkingSession, sessionError, retrySession } = useAuth();
+//
+//   if (checkingSession || sessionError) {
+//     return (
+//         <main className="lib-main" aria-busy={checkingSession}>
+//           {checkingSession ? (
+//               <p role="status">Checking your session…</p>
+//           ) : (
+//               <>
+//                 <p role="alert">{sessionError}</p>
+//                 <button type="button" className="btn btn--ghost" onClick={retrySession}>Try again</button>
+//               </>
+//           )}
+//         </main>
+//     );
+//   }
+//
+//   return user ? <LibraryPage key={user.id} user={user} /> : <AuthScreen />;
+// }
+
 function Shell() {
-  const { user, checkingSession, sessionError, retrySession } = useAuth();
-
-  if (checkingSession || sessionError) {
-    return (
-        <main className="lib-main" aria-busy={checkingSession}>
-          {checkingSession ? (
-              <p role="status">Checking your session…</p>
-          ) : (
-              <>
-                <p role="alert">{sessionError}</p>
-                <button type="button" className="btn btn--ghost" onClick={retrySession}>Try again</button>
-              </>
-          )}
-        </main>
-    );
-  }
-
-  return user ? <LibraryPage key={user.id} user={user} /> : <AuthScreen />;
+  const { user } = useAuth();
+  return user ? <LibraryPage /> : <AuthScreen />;
 }
 
 export default function App() {
