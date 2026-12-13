@@ -522,7 +522,7 @@
   gap: 8px;
 }
 
-.track-list li {
+.track-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
@@ -531,16 +531,21 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
+  transition: border-color 0.15s, transform 0.15s;
 }
 
-.track-list div {
-  display: grid;
-  overflow-wrap: anywhere;
+.track-card:hover {
+  border-color: var(--line-bright);
 }
 
-.track-list span {
-  color: var(--muted);
-}
+/*.track-list div {*/
+/*  display: grid;*/
+/*  overflow-wrap: anywhere;*/
+/*}*/
+
+/*.track-list span {*/
+/*  color: var(--muted);*/
+/*}*/
 
 .empty {
   text-align: center;

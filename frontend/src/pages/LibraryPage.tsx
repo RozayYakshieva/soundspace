@@ -8,6 +8,8 @@ import { NoticeBanner } from "../components/NoticeBanner";
 import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import { PlaylistsPage } from "./PlaylistsPage";
 import './PlaylistsPage.css';
+import { TrackCard } from "../components/TrackCard";
+
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -20,11 +22,6 @@ type TrackListState =
     | { status: "loading" }
     | { status: "error" }
     | { status: "ready"; tracks: Track[] };
-
-function formatDuration(seconds: number) {
-    const rounded = Math.round(seconds);
-    return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
-}
 
 export default function LibraryPage({ user }: { user: SessionUser }) {
     const { notice, dismissNotice, signOut, expireSession } = useAuth();
@@ -140,15 +137,7 @@ export default function LibraryPage({ user }: { user: SessionUser }) {
                         <h2 id="tracks-heading">Your tracks</h2>
                         <ul className="track-list">
                             {trackList.tracks.map((track) => (
-                                <li key={track.id}>
-                                    <NoteIcon size={20} />
-                                    <div>
-                                        <strong>{track.title}</strong>
-                                        <span>{track.author}{track.genre && ` · ${track.genre}`}</span>
-                                    </div>
-                                    <span>{formatDuration(track.duration_seconds)}</span>
-                                    <span>{track.play_count} plays</span>
-                                </li>
+                                <TrackCard key={track.id} track={track} />
                             ))}
                         </ul>
                     </section>
