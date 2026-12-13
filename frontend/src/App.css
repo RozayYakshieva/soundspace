@@ -515,6 +515,33 @@
   color: var(--faint);
   font-size: 13px;
 }
+.track-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.track-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.track-list div {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.track-list span {
+  color: var(--muted);
+}
+
 .empty {
   text-align: center;
   padding: 44px 0 12px;

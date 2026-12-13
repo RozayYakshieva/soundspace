@@ -1,9 +1,13 @@
 import { createContext, useContext } from "react";
 
 export interface SessionUser {
+    id: string;
     email: string;
-    name: string | null;
+    name: string;
     issuedAt: number;
+    expiresAt: number;
+    checkedAt: number;
+    serverTime: number;
 }
 
 export type AuthView = "login" | "register";
@@ -16,9 +20,13 @@ export interface Notice {
 
 export interface AuthContextValue {
     user: SessionUser | null;
+    checkingSession: boolean;
+    sessionError: string | null;
     authView: AuthView;
     notice: Notice | null;
     prefillEmail: string;
+    retrySession: () => void;
+    expireSession: () => void;
     showLogin: () => void;
     showRegister: () => void;
     dismissNotice: () => void;
@@ -34,5 +42,3 @@ export function useAuth(): AuthContextValue {
     if (!value) throw new Error("useAuth must be used within AuthProvider");
     return value;
 }
-
-export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;

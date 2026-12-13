@@ -1,3 +1,5 @@
+import type { SessionUser } from "./auth-context";
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {
@@ -12,65 +14,104 @@ export class ApiError extends Error {
     }
 }
 
-type SessionExpiredHandler = (message: string) => void;
-let sessionExpiredHandler: SessionExpiredHandler = () => {};
+export const SIGN_IN_REQUIRED = "Требуется вход в систему";
+const NETWORK_ERROR = "Could not reach the server. Please try again.";
+const INVALID_RESPONSE = "Unexpected response from the server. Please try again.";
 
-export function setSessionExpiredHandler(handler: SessionExpiredHandler): void {
-    sessionExpiredHandler = handler;
+function isObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const PUBLIC_AUTH = /\/api\/v1\/auth\/(login|register)$/;
-const NETWORK_ERROR = "Could not reach the server. Make sure Docker is running and try again.";
+async function readJson(response: Response): Promise<unknown> {
+    return response.json().catch(() => null);
+}
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T | null> {
+function invalidResponse(response: Response) {
+    return new ApiError(response.status, { response: INVALID_RESPONSE });
+}
+
+async function request(path: string, expectedStatus: number, init: RequestInit = {}): Promise<Response> {
     let response: Response;
     try {
         response = await fetch(path, {
-            credentials: "same-origin",
             ...init,
-            headers: { "Content-Type": "application/json", ...init.headers },
+            credentials: "same-origin",
+            cache: "no-store",
+            redirect: "error",
         });
-    } catch {
+    } catch (error) {
+        if (init.signal?.aborted) throw error;
         throw new ApiError(0, { network: NETWORK_ERROR });
     }
 
-    if (response.status === 204) return null;
+    if (response.status === expectedStatus) return response;
+    if (response.ok) throw invalidResponse(response);
 
-    const body: unknown = await response.json().catch(() => null);
+    const body = await readJson(response);
+    const errors = isObject(body) && isObject(body.errors)
+        ? Object.fromEntries(
+            Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+        )
+        : {};
+    throw new ApiError(response.status, errors);
+}
 
-    if (!response.ok) {
-        const errors = (body as { errors?: FieldErrors } | null)?.errors ?? {};
-        if (response.status === 401 && !PUBLIC_AUTH.test(path)) {
-            // Exact FS wording required by issue #44 — do not translate.
-            sessionExpiredHandler(errors.auth ?? "Требуется вход в систему");
-        }
-        throw new ApiError(response.status, errors);
+function postJson(body: object): RequestInit {
+    return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+export async function register(email: string, name: string, password: string): Promise<void> {
+    const response = await request("/api/v1/auth/register", 201, postJson({ email, name, password }));
+    const body = await readJson(response);
+    if (!isObject(body) || typeof body.id !== "string" || !body.id) throw invalidResponse(response);
+}
+
+export async function login(email: string, password: string): Promise<void> {
+    const response = await request("/api/v1/auth/login", 200, postJson({ email, password }));
+    if (await response.text() !== "") throw invalidResponse(response);
+}
+
+export async function logout(): Promise<void> {
+    await request("/api/v1/auth/logout", 204, { method: "POST" });
+}
+
+export async function verifySession(signal?: AbortSignal): Promise<SessionUser> {
+    const response = await request("/api/v1/auth/session", 200, { signal });
+    const body = await readJson(response);
+    if (!isObject(body)) throw invalidResponse(response);
+
+    const { userId, email, name, issuedAt, expiresAt, serverTime } = body;
+    if (typeof userId !== "string" || !userId || typeof email !== "string" || typeof name !== "string"
+        || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt)
+        || typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt)
+        || typeof serverTime !== "number" || !Number.isSafeInteger(serverTime)
+        || issuedAt >= expiresAt || serverTime >= expiresAt) {
+        throw invalidResponse(response);
     }
-    return body as T | null;
+
+    return { id: userId, email, name, issuedAt, expiresAt, checkedAt: Date.now(), serverTime };
 }
 
-export interface RegisteredUser {
+export interface Track {
     id: string;
+    title: string;
+    author: string;
+    genre: string | null;
+    duration_seconds: number;
+    play_count: number;
 }
 
-export function register(email: string, name: string, password: string): Promise<RegisteredUser | null> {
-    return request<RegisteredUser>("/api/v1/auth/register", {
-        method: "POST",
-        body: JSON.stringify({ email, name, password }),
-    });
+function isTrack(value: unknown): value is Track {
+    return isObject(value) && typeof value.id === "string"
+        && typeof value.title === "string" && typeof value.author === "string"
+        && (value.genre === null || typeof value.genre === "string")
+        && typeof value.duration_seconds === "number" && Number.isFinite(value.duration_seconds)
+        && typeof value.play_count === "number" && Number.isSafeInteger(value.play_count);
 }
 
-export function login(email: string, password: string): Promise<null> {
-    return request<null>("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-    });
-}
-
-export function logout(): Promise<null> {
-    return request<null>("/api/v1/auth/logout", { method: "POST" });
-}
-
-export function verifySession(): Promise<null> {
-    return request<null>("/api/v1/auth/session");
+export async function listTracks(signal: AbortSignal): Promise<Track[]> {
+    const response = await request("/api/v1/tracks", 200, { signal });
+    const body = await readJson(response);
+    if (!Array.isArray(body) || !body.every(isTrack)) throw invalidResponse(response);
+    return body;
 }

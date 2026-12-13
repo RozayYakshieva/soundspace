@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
+import { ApiError, listTracks } from "../api";
+import type { Track } from "../api";
+import { useAuth } from "../auth-context";
+import type { SessionUser } from "../auth-context";
 import { Equalizer } from "../components/Equalizer";
+import { NoticeBanner } from "../components/NoticeBanner";
 import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -10,8 +14,20 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
     minute: "2-digit",
 });
 
-export default function LibraryPage() {
-    const { user, signOut } = useAuth();
+type TrackListState =
+    | { status: "loading" }
+    | { status: "error" }
+    | { status: "ready"; tracks: Track[] };
+
+function formatDuration(seconds: number) {
+    const rounded = Math.round(seconds);
+    return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
+}
+
+export default function LibraryPage({ user }: { user: SessionUser }) {
+    const { notice, dismissNotice, signOut, expireSession } = useAuth();
+    const [trackList, setTrackList] = useState<TrackListState>({ status: "loading" });
+    const [trackRequest, setTrackRequest] = useState(0);
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -22,17 +38,38 @@ export default function LibraryPage() {
         return () => window.clearInterval(timer);
     }, []);
 
-    if (!user) return null;
+    useEffect(() => {
+        const controller = new AbortController();
+        listTracks(controller.signal)
+            .then((tracks) => {
+                if (!controller.signal.aborted) setTrackList({ status: "ready", tracks });
+            })
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return;
+                if (error instanceof ApiError && error.status === 401) expireSession();
+                else setTrackList({ status: "error" });
+            });
+        return () => controller.abort();
+    }, [expireSession, trackRequest]);
 
-    const displayName = user.name ?? user.email.split("@")[0];
-    const expiresAt = user.issuedAt + SESSION_LIFETIME_MS;
-    const remaining = Math.max(0, expiresAt - now);
-    const fraction = Math.max(0, Math.min(1, remaining / SESSION_LIFETIME_MS));
+    const displayName = user.name;
+    const sessionDuration = user.expiresAt - user.issuedAt;
+    const serverNow = user.serverTime + now - user.checkedAt;
+    const fraction = Math.max(0, Math.min(1, (user.expiresAt - serverNow) / sessionDuration));
+
+    function retryTracks() {
+        setTrackList({ status: "loading" });
+        setTrackRequest((request) => request + 1);
+    }
 
     async function handleLogout() {
         if (pending) return;
         setPending(true);
-        await signOut();
+        try {
+            await signOut();
+        } finally {
+            setPending(false);
+        }
     }
 
     return (
@@ -66,6 +103,8 @@ export default function LibraryPage() {
                     Welcome back, {displayName}!
                 </h1>
 
+                {notice && <NoticeBanner notice={notice} onDismiss={dismissNotice} />}
+
                 <section className="session" aria-label="Session status">
                     <div className="session__row">
                         <span className="session__dot" aria-hidden="true" />
@@ -83,23 +122,47 @@ export default function LibraryPage() {
                         <span className="session__fill" style={{ width: `${fraction * 100}%` }} />
                     </div>
                     <p className="session__meta">
-                        Signed in {dateFmt.format(user.issuedAt)} · session valid until {dateFmt.format(expiresAt)}
+                        Signed in {dateFmt.format(user.issuedAt)} · session valid until {dateFmt.format(user.expiresAt)}
                     </p>
                 </section>
 
-                <section className="empty">
-                    <div className="empty__stage" aria-hidden="true">
-                        <div className="vinyl vinyl--small">
-                            <div className="vinyl__label">
-                                <NoteIcon size={20} />
+                {trackList.status === "loading" && <p role="status">Loading your tracks…</p>}
+                {trackList.status === "error" && (
+                    <section>
+                        <p role="alert">Could not load your tracks.</p>
+                        <button type="button" className="btn btn--ghost" onClick={retryTracks}>Try again</button>
+                    </section>
+                )}
+                {trackList.status === "ready" && (trackList.tracks.length ? (
+                    <section aria-labelledby="tracks-heading">
+                        <h2 id="tracks-heading">Your tracks</h2>
+                        <ul className="track-list">
+                            {trackList.tracks.map((track) => (
+                                <li key={track.id}>
+                                    <NoteIcon size={20} />
+                                    <div>
+                                        <strong>{track.title}</strong>
+                                        <span>{track.author}{track.genre && ` · ${track.genre}`}</span>
+                                    </div>
+                                    <span>{formatDuration(track.duration_seconds)}</span>
+                                    <span>{track.play_count} plays</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ) : (
+                    <section className="empty">
+                        <div className="empty__stage" aria-hidden="true">
+                            <div className="vinyl vinyl--small">
+                                <div className="vinyl__label">
+                                    <NoteIcon size={20} />
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <h2 className="empty__title">Your library is empty</h2>
-                    <p className="empty__text">
-                        Your tracks will live here. Upload music, build playlists and find anything in seconds.
-                    </p>
-                </section>
+                        <h2 className="empty__title">Your library is empty</h2>
+                        <p className="empty__text">Your uploaded tracks will appear here.</p>
+                    </section>
+                ))}
 
                 <section className="tiles" aria-label="What SoundSpace offers">
                     <article className="tile">
