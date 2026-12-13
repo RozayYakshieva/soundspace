@@ -70,3 +70,7 @@ export function login(email: string, password: string): Promise<null> {
 export function logout(): Promise<null> {
     return request<null>("/api/v1/auth/logout", { method: "POST" });
 }
+
+export function verifySession(): Promise<null> {
+    return request<null>("/api/v1/auth/session");
+}

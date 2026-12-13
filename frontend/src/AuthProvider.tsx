@@ -89,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setNotice({ kind: "success", text: "Аккаунт создан! Войдите, чтобы открыть библиотеку." });
     }, []);
 
+    // FIX for Comment 2: Show error message if logout fails (unless it's a 401, which means session is already dead).
     const signOut = useCallback(async () => {
         try {
             await api.logout();
@@ -97,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (error instanceof api.ApiError && error.status === 401) {
                 endSession(null);
             } else {
-                endSession({ kind: "info", text: "Вы вышли из аккаунта." });
+                setNotice({ kind: "danger", text: "Выйти из аккаунта не удалось." });
             }
         }
     }, [endSession]);
