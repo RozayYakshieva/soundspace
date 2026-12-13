@@ -3,15 +3,20 @@ package com.soundspace.playlist;
 import com.soundspace.common.IClock;
 import com.soundspace.common.ICurrentUser;
 import com.soundspace.common.IIdGenerator;
+import com.soundspace.common.ResourceForbiddenException;
+import com.soundspace.common.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +46,27 @@ class PlaylistServiceTest {
         assertThat(created.createdAt()).isEqualTo(Instant.parse("2026-12-13T10:00:00.123456Z"));
         assertThat(created.hasCover()).isFalse();
         verify(repository).save(created);
+    }
+
+    @Test
+    void rejectsAnUnknownPlaylistBeforeReadingItsTracks() {
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findById(ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.listTracks(ID)).isInstanceOf(ResourceNotFoundException.class);
+
+        verify(repository, never()).findTracksInPositionOrder(any(), any());
+    }
+
+    @Test
+    void rejectsAnotherUsersPlaylistBeforeReadingItsTracks() {
+        var otherOwnersPlaylist = new Playlist(ID, UUID.randomUUID(), "Чужой плейлист", NOW);
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findById(ID)).thenReturn(Optional.of(otherOwnersPlaylist));
+
+        assertThatThrownBy(() -> service.listTracks(ID)).isInstanceOf(ResourceForbiddenException.class);
+
+        verify(repository, never()).findTracksInPositionOrder(any(), any());
     }
 
     @Test

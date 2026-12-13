@@ -34,6 +34,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -91,6 +92,7 @@ class PlaylistPostgresTest {
     void deleteTestUsers() {
         for (UUID owner : registeredUsers) {
             jdbc.sql("DELETE FROM playlists WHERE owner_id = :owner").param("owner", owner).update();
+            jdbc.sql("DELETE FROM tracks WHERE owner_id = :owner").param("owner", owner).update();
             jdbc.sql("DELETE FROM users WHERE id = :owner").param("owner", owner).update();
         }
     }
@@ -179,6 +181,107 @@ class PlaylistPostgresTest {
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
         mvc.perform(jsonPost(PATH, "{\"name\":\"Unauthorized\"}").cookie(new Cookie(COOKIE_NAME, "unknown")))
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+    }
+
+    @Test
+    void returnsAnEmptyArrayForAnOwnedPlaylistWithoutTracks() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Empty\"}", "Empty", NOW);
+
+        mvc.perform(get(PATH + "/{id}/tracks", playlistId).cookie(owner.cookie()))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+
+    @Test
+    void returnsTrackCardsByPositionAndReflectsMembershipChanges() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Ordered\"}", "Ordered", NOW);
+        UUID otherPlaylistId = create(owner, "{\"name\":\"Other\"}", "Other", NOW);
+        UUID firstTrack = insertTrack(owner, "First");
+        UUID lastTrack = insertTrack(owner, "Last");
+        UUID middleTrack = insertTrack(owner, "Middle");
+        insertMembership(playlistId, lastTrack, 50);
+        insertMembership(playlistId, firstTrack, 10);
+        insertMembership(otherPlaylistId, middleTrack, 10);
+
+        var request = get(PATH + "/{id}/tracks", playlistId).cookie(owner.cookie());
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(firstTrack.toString(), lastTrack.toString())))
+                .andExpect(jsonPath("$[0].title").value("First"))
+                .andExpect(jsonPath("$[0].author").value("Artist"))
+                .andExpect(jsonPath("$[0].genre").value("Rock"))
+                .andExpect(jsonPath("$[0].album_title").value("Album"))
+                .andExpect(jsonPath("$[0].duration_seconds").value(12.5))
+                .andExpect(jsonPath("$[0].play_count").value(2))
+                .andExpect(jsonPath("$[0].cover_available").value(true))
+                .andExpect(jsonPath("$[0].created_at").value(NOW.toString()));
+
+        insertMembership(playlistId, middleTrack, 30);
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(
+                        firstTrack.toString(), middleTrack.toString(), lastTrack.toString())));
+
+        jdbc.sql("DELETE FROM playlist_tracks WHERE playlist_id = :playlist AND track_id = :track")
+                .param("playlist", playlistId).param("track", middleTrack).update();
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(firstTrack.toString(), lastTrack.toString())));
+    }
+
+    @Test
+    void distinguishesAnotherUsersPlaylistFromAMissingPlaylist() throws Exception {
+        TestUser owner = registerAndLogin();
+        TestUser otherUser = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Private\"}", "Private", NOW);
+        insertMembership(playlistId, insertTrack(owner, "Private track"), 1);
+
+        mvc.perform(get(PATH + "/{id}/tracks", playlistId).cookie(otherUser.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(content().json("""
+                        {"errors":{"playlist":"Нет доступа к плейлисту"}}
+                        """));
+        mvc.perform(get(PATH + "/{id}/tracks", UUID.randomUUID()).cookie(otherUser.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().json("""
+                        {"errors":{"playlist":"Плейлист не найден"}}
+                        """));
+    }
+
+    @Test
+    void requiresAnActiveSessionToReadPlaylistTracks() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Private\"}", "Private", NOW);
+        String url = PATH + "/" + playlistId + "/tracks";
+
+        mvc.perform(get(url))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(get(url).cookie(new Cookie(COOKIE_NAME, "unknown")))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+
+        when(clock.now()).thenReturn(NOW.plusSeconds(8 * 24 * 60 * 60));
+        mvc.perform(get(url).cookie(owner.cookie()))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+    }
+
+    private UUID insertTrack(TestUser owner, String title) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO tracks (id, owner_id, title, author, genre, album_title, duration_seconds, audio_key,
+                                    cover_key, file_size, format, play_count, created_at)
+                VALUES (:id, :owner, :title, 'Artist', 'Rock', 'Album', 12.5, :audio,
+                        :cover, 100, 'MP3', 2, :createdAt)
+                """)
+                .param("id", id).param("owner", owner.id()).param("title", title)
+                .param("audio", "audio/" + id + ".mp3").param("cover", "covers/" + id + ".png")
+                .param("createdAt", OffsetDateTime.parse(NOW.toString())).update();
+        return id;
+    }
+
+    private void insertMembership(UUID playlistId, UUID trackId, int position) {
+        jdbc.sql("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (:playlist, :track, :position)")
+                .param("playlist", playlistId).param("track", trackId).param("position", position).update();
     }
 
     private TestUser registerAndLogin() throws Exception {

@@ -38,7 +38,7 @@ docker compose -p soundspace-backend-tests -f compose.test.yaml down
 The test database runs on a private network with its own PostgreSQL 17 instance and temporary storage.
 The test runner supplies the dedicated credentials and enables the suite with `-Dsoundspace.integration=true`.
 An explicit integration run fails during startup if the test database credentials or identity are missing.
-Confirm that `PlaylistPostgresTest` reports **5 tests run, 0 skipped** in the Maven output or in `backend/target/surefire-reports`.
+Confirm that `PlaylistPostgresTest` runs with **0 skipped** in the Maven output or in `backend/target/surefire-reports`.
 
 ## Local frontend startup
 

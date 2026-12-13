@@ -95,6 +95,13 @@ class PlaylistControllerTest {
     }
 
     @Test
+    void rejectsMalformedPlaylistIdBeforeCallingTheService() throws Exception {
+        mvc.perform(get(PATH + "/not-a-uuid/tracks")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
+    @Test
     void listsAnEmptyArray() throws Exception {
         when(playlists.list()).thenReturn(List.of());
 

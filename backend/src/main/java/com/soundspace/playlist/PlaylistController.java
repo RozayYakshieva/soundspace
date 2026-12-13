@@ -1,18 +1,21 @@
 package com.soundspace.playlist;
 
 import com.soundspace.common.ApiErrors;
+import com.soundspace.library.TrackResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/playlists")
@@ -34,6 +37,11 @@ class PlaylistController {
     @GetMapping
     List<PlaylistResponse> list() {
         return playlists.list().stream().map(PlaylistResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/tracks")
+    List<TrackResponse> listTracks(@PathVariable UUID id) {
+        return playlists.listTracks(id).stream().map(TrackResponse::from).toList();
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
