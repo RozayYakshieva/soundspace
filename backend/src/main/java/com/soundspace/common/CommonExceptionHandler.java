@@ -9,11 +9,16 @@ public class CommonExceptionHandler {
 
     @ExceptionHandler(NotFoundException.class)
     ResponseEntity<ApiErrors> notFound(NotFoundException e) {
-        return ResponseEntity.status(404).body(ApiErrors.of(e.getField(), e.getMessage()));
+        return ResponseEntity.status(404)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiErrors.of(e.getField(), e.getMessage()));
     }
 
     @ExceptionHandler(ForbiddenException.class)
     ResponseEntity<ApiErrors> forbidden(ForbiddenException e) {
-        return ResponseEntity.status(403).body(ApiErrors.of(e.getField(), e.getMessage()));
+        return ResponseEntity.status(403)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiErrors.of(e.getField(), e.getMessage()));
     }
 }
+
