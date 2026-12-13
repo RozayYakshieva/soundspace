@@ -11,75 +11,70 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
     const [title, setTitle] = useState("");
     const [author, setAuthor] = useState("");
     const [file, setFile] = useState<File | null>(null);
+    const [fileName, setFileName] = useState("");
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [formError, setFormError] = useState("");
     const [isUploading, setIsUploading] = useState(false);
-    const [networkError, setNetworkError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const MAX_TITLE_LENGTH = 100;
-    const MAX_AUTHOR_LENGTH = 50;
-    const MAX_FILE_SIZE = 50_000_000; // 50 MB
-
-    const validate = (): boolean => {
-        const newErrors: Record<string, string> = {};
-        const cleanTitle = title.trim();
-
-        if (!cleanTitle) {
-            newErrors.title = "Укажите название трека";
-        } else if ([...cleanTitle].length > MAX_TITLE_LENGTH) {
-            newErrors.title = "Название не должно превышать 100 символов";
-        }
-
-        const cleanAuthor = author.trim();
-        if (!cleanAuthor) {
-            newErrors.author = "Укажите автора трека";
-        } else if ([...cleanAuthor].length > MAX_AUTHOR_LENGTH) {
-            newErrors.author = "Имя автора не должно превышать 50 символов";
-        }
-
-        if (!file) {
-            newErrors.file = "Выберите файл";
-        } else if (file.size > MAX_FILE_SIZE) {
-            newErrors.file = "Размер файла превышает 50 МБ";
-        } else if (!/\.(mp3|wav)$/i.test(file.name)) {
-            newErrors.file = "Неподдерживаемый формат файла";
-        } else if (file.size === 0) {
-            newErrors.file = "Файл пуст";
-        }
-
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
+    const clearField = (key: string) => {
+        setFormError("");
+        setErrors((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setNetworkError(null);
+        if (isUploading) return;
+        setFormError("");
+        setErrors({});
 
-        if (!validate()) return;
-        if (!file) return;
+        if (!file) {
+            setErrors({ file: "Please choose a file" });
+            return;
+        }
 
         setIsUploading(true);
         try {
+            // Debug: log what we're sending
+            console.log("Uploading:", { fileName: file.name, fileSize: file.size, title, author });
+
             await uploadTrack(file, title.trim(), author.trim());
 
-            // Reset form on success
+            // Success → reset + close + notify
             setTitle("");
             setAuthor("");
             setFile(null);
+            setFileName("");
             setErrors({});
+            setFormError("");
             if (fileInputRef.current) fileInputRef.current.value = "";
-
             onSuccess();
         } catch (err) {
+            console.error("Upload error:", err);
             if (err instanceof ApiError) {
                 if (err.status === 0) {
-                    setNetworkError(err.errors.network || "Ошибка сети");
+                    setFormError(err.errors.network || "Could not reach the server.");
                 } else {
-                    // Keep form open and show backend validation errors
-                    setErrors(err.errors);
+                    const fieldErrs: Record<string, string> = {};
+                    let banner = "";
+                    for (const [key, message] of Object.entries(err.errors)) {
+                        if (key === "title" || key === "author" || key === "file") {
+                            fieldErrs[key] = message;
+                        } else {
+                            banner ||= message;
+                        }
+                    }
+                    setErrors(fieldErrs);
+                    const hasField = Object.keys(fieldErrs).length > 0;
+                    setFormError(banner || (hasField ? "" : "Upload failed. Please try again."));
                 }
             } else {
-                setNetworkError("Произошла неизвестная ошибка");
+                setFormError("Upload failed. Please try again.");
             }
         } finally {
             setIsUploading(false);
@@ -89,54 +84,70 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFile = e.target.files?.[0] || null;
         setFile(selectedFile);
-        if (errors.file) {
-            setErrors((prev) => {
-                const next = { ...prev };
-                delete next.file;
-                return next;
-            });
-        }
+        setFileName(selectedFile ? selectedFile.name : "");
+        clearField("file");
+    };
+
+    const handleFilePickerClick = () => {
+        fileInputRef.current?.click();
     };
 
     return (
         <form className="form" onSubmit={handleSubmit} noValidate>
-            {networkError && (
+            {formError && (
                 <div className="form-alert" role="alert">
                     <AlertIcon size={18} />
-                    <span>{networkError}</span>
+                    <span>{formError}</span>
                 </div>
             )}
 
             <Field
                 id="track-title"
-                label="Название трека"
+                label="Track title"
                 value={title}
-                onChange={setTitle}
+                onChange={(v) => { setTitle(v); clearField("title"); }}
                 error={errors.title}
-                placeholder="Введите название"
+                placeholder="Enter track title"
             />
 
             <Field
                 id="track-author"
-                label="Автор"
+                label="Author"
                 value={author}
-                onChange={setAuthor}
+                onChange={(v) => { setAuthor(v); clearField("author"); }}
                 error={errors.author}
-                placeholder="Введите имя автора"
+                placeholder="Enter author name"
             />
 
             <div className={`field ${errors.file ? "field--error" : ""}`}>
-                <label className="field__label" htmlFor="track-file">
-                    Аудиофайл
-                </label>
-                <div className="field__box">
+                <label className="field__label" htmlFor="track-file">Audio file</label>
+                <div className="field__box" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <button
+                        type="button"
+                        onClick={handleFilePickerClick}
+                        style={{
+                            padding: "8px 16px",
+                            borderRadius: "8px",
+                            border: "1px solid var(--line)",
+                            background: "var(--surface-2)",
+                            color: "var(--text)",
+                            cursor: "pointer",
+                            fontSize: "14px",
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        Choose file
+                    </button>
+                    <span style={{ color: "var(--muted)", fontSize: "14px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {fileName || "No file chosen"}
+          </span>
                     <input
                         id="track-file"
                         type="file"
                         accept=".mp3,.wav,audio/mpeg,audio/wav"
                         onChange={handleFileChange}
                         ref={fileInputRef}
-                        className="field__input"
+                        style={{ display: "none" }}
                         aria-invalid={errors.file ? true : undefined}
                         aria-describedby={errors.file ? "track-file-error" : undefined}
                     />
@@ -146,17 +157,19 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                         {errors.file}
                     </p>
                 )}
-                <p className="field__hint">Поддерживаемые форматы: MP3, WAV. Максимальный размер: 50 МБ.</p>
+                <p className="field__hint">Supported formats: MP3, WAV. Max size: 50 MB.</p>
             </div>
 
-            <button
-                type="submit"
-                className="btn btn--primary"
-                disabled={isUploading}
-                aria-busy={isUploading}
-            >
-                {isUploading ? <SpinnerIcon size={18} /> : <UploadIcon size={18} />}
-                {isUploading ? "Загрузка..." : "Загрузить трек"}
+            <button type="submit" className="btn btn--primary" disabled={isUploading} aria-busy={isUploading}>
+                {isUploading ? (
+                    <>
+                        <SpinnerIcon size={18} /> Uploading…
+                    </>
+                ) : (
+                    <>
+                        <UploadIcon size={18} /> Upload track
+                    </>
+                )}
             </button>
         </form>
     );

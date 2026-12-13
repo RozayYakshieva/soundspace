@@ -43,8 +43,8 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
-        setRefreshKey((k) => k + 1); // Triggers refresh for future track list
-        setNotice({ kind: "success", text: "Трек успешно добавлен в вашу библиотеку!" });
+        setRefreshKey((k) => k + 1); // future track-list component refetches on this
+        setNotice({ kind: "success", text: "Track added to your library!" });
     }
 
     return (
@@ -99,7 +99,7 @@ export default function LibraryPage() {
                     </p>
                 </section>
 
-                {/* ---- Upload Section (Task #46) ---- */}
+                {/* ---- Upload (task #46) ---- */}
                 <div style={{ textAlign: "center", margin: "24px 0" }}>
                     {notice && (
                         <div style={{ maxWidth: 520, margin: "0 auto 16px" }}>
@@ -113,14 +113,14 @@ export default function LibraryPage() {
                         onClick={() => setShowUpload((v) => !v)}
                     >
                         <UploadIcon size={18} />
-                        {showUpload ? "Скрыть форму" : "Загрузить трек"}
+                        {showUpload ? "Hide upload form" : "Upload track"}
                     </button>
                 </div>
 
                 {showUpload && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>
-                            Добавить новый трек
+                            Add a new track
                         </h2>
                         <UploadForm key={refreshKey} onSuccess={handleUploadSuccess} />
                     </div>

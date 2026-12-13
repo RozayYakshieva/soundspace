@@ -118,7 +118,7 @@ export async function listTracks(signal: AbortSignal): Promise<Track[]> {
 
 export async function uploadTrack(file: File, title: string, author: string): Promise<void> {
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("audio", file);
     formData.append("title", title);
     formData.append("author", author);
 
