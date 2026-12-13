@@ -182,7 +182,7 @@ class TrackControllerTest {
                         .content("{\"genre\":\"Rock\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
-    }-
+    }
 
     @Test
     void setCoverReturnsCardWithCoverAvailable() throws Exception {
