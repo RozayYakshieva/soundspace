@@ -2,11 +2,14 @@ package com.soundspace.library;
 
 import com.soundspace.common.CommonExceptionHandler;
 import com.soundspace.common.ICurrentUser;
+import com.soundspace.common.ImageFormat;
+import com.soundspace.common.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -53,6 +56,10 @@ class TrackControllerTest {
         return new MockMultipartFile("audio", "a.mp3", "audio/mpeg", new byte[]{1, 2, 3});
     }
 
+    private static MockMultipartFile image() {
+        return new MockMultipartFile("image", "c.png", "image/png", new byte[]{1, 2, 3});
+    }
+
     private void givenAudio() {
         when(library.openAudio(USER, TRACK_ID))
                 .thenReturn(new TrackAudio(new ByteArrayResource(BYTES), AudioFormat.MP3));
@@ -74,7 +81,6 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$.cover_available").value(false));
     }
 
-    // Три класса ошибок валидации → три кода из HLD
     @ParameterizedTest
     @CsvSource({"INVALID_FIELD,422", "UNSUPPORTED_FORMAT,415", "FILE_TOO_LARGE,413"})
     void validationErrorsMapToHttpStatus(ValidationException.Kind kind, int expectedStatus) throws Exception {
@@ -176,6 +182,80 @@ class TrackControllerTest {
                         .content("{\"genre\":\"Rock\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+    }-
+
+    @Test
+    void setCoverReturnsCardWithCoverAvailable() throws Exception {
+        Track withCover = new Track(TRACK_ID, USER, "Song", "Artist", BigDecimal.ONE,
+                "audio/" + TRACK_ID + ".mp3", 3, AudioFormat.MP3, Instant.parse("2026-12-12T10:00:00Z"));
+        withCover.changeCoverKey("covers/c.png");
+        when(library.setCover(eq(USER), eq(TRACK_ID), eq("c.png"), eq(3L), any())).thenReturn(withCover);
+
+        mvc.perform(multipart(HttpMethod.PUT, "/api/v1/tracks/{id}/cover", TRACK_ID).file(image()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TRACK_ID.toString()))
+                .andExpect(jsonPath("$.cover_available").value(true));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"INVALID_FIELD,422", "UNSUPPORTED_FORMAT,415", "FILE_TOO_LARGE,413"})
+    void coverValidationErrorsMapToHttpStatus(ValidationException.Kind kind, int expectedStatus) throws Exception {
+        when(library.setCover(any(), any(), any(), anyLong(), any()))
+                .thenThrow(new ValidationException(kind, "image", "Текст ошибки"));
+
+        mvc.perform(multipart(HttpMethod.PUT, "/api/v1/tracks/{id}/cover", TRACK_ID).file(image()))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.errors.image").value("Текст ошибки"));
+    }
+
+    @Test
+    void missingImagePartIsPassedAsNoFile() throws Exception {
+        when(library.setCover(any(), any(), any(), anyLong(), any())).thenReturn(TRACK);
+
+        mvc.perform(multipart(HttpMethod.PUT, "/api/v1/tracks/{id}/cover", TRACK_ID))
+                .andExpect(status().isOk());
+
+        verify(library).setCover(eq(USER), eq(TRACK_ID), isNull(), eq(0L), any());
+    }
+
+    @Test
+    void setCoverOfForeignTrackIs403() throws Exception {
+        when(library.setCover(any(), any(), any(), anyLong(), any()))
+                .thenThrow(new TrackAccessDeniedException());
+
+        mvc.perform(multipart(HttpMethod.PUT, "/api/v1/tracks/{id}/cover", TRACK_ID).file(image()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+    }
+
+    @Test
+    void getCoverReturnsImageWithContentType() throws Exception {
+        when(library.openCover(USER, TRACK_ID))
+                .thenReturn(new TrackCover(new ByteArrayResource(BYTES), ImageFormat.PNG));
+
+        mvc.perform(get("/api/v1/tracks/{id}/cover", TRACK_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(BYTES));
+    }
+
+    @Test
+    void getCoverWithoutCoverIs404() throws Exception {
+        when(library.openCover(USER, TRACK_ID))
+                .thenThrow(new NotFoundException("cover", "Обложка не найдена"));
+
+        mvc.perform(get("/api/v1/tracks/{id}/cover", TRACK_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.cover").value("Обложка не найдена"));
+    }
+
+    @Test
+    void getCoverOfForeignTrackIs403() throws Exception {
+        when(library.openCover(USER, TRACK_ID)).thenThrow(new TrackAccessDeniedException());
+
+        mvc.perform(get("/api/v1/tracks/{id}/cover", TRACK_ID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
     }
 
     @Test
