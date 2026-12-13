@@ -1,0 +1,103 @@
+package com.soundspace.playlist;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class PlaylistControllerTest {
+    private static final String PATH = "/api/v1/playlists";
+    private static final UUID ID = UUID.fromString("5b249eff-6013-4f82-a597-34a0dddc6d09");
+    private static final UUID OWNER = UUID.fromString("2b089944-58af-4e31-bacb-d874259c6df1");
+    private static final Instant NOW = Instant.parse("2026-12-13T10:00:00Z");
+    private static final String NAME_REQUIRED = "Укажите название плейлиста";
+    private static final String NAME_TOO_LONG = "Название не должно превышать 100 символов";
+
+    private final PlaylistService playlists = mock(PlaylistService.class);
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.standaloneSetup(new PlaylistController(playlists))
+                .defaultResponseCharacterEncoding(StandardCharsets.UTF_8)
+                .build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100})
+    void createsPlaylistWithANameWithinTheCodePointLimit(int length) throws Exception {
+        String name = "🎵".repeat(length);
+        when(playlists.create(name)).thenReturn(new Playlist(ID, OWNER, name, NOW));
+
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.cover_available").value(false))
+                .andExpect(jsonPath("$.created_at").value(NOW.toString()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidNames")
+    void rejectsInvalidNamesBeforeCallingTheService(String body, String message) throws Exception {
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.errors.name").value(message));
+
+        verifyNoInteractions(playlists);
+    }
+
+    private static Stream<Arguments> invalidNames() {
+        return Stream.of(
+                Arguments.of("", NAME_REQUIRED),
+                Arguments.of("null", NAME_REQUIRED),
+                Arguments.of("{}", NAME_REQUIRED),
+                Arguments.of("{\"owner_id\":\"ignored\"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":null}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"\"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"   \"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"\\u00a0\\u202f\\u2007\"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"\\t\\n\\u0085\"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"" + " ".repeat(101) + "\"}", NAME_REQUIRED),
+                Arguments.of("{\"name\":\"" + "🎵".repeat(101) + "\"}", NAME_TOO_LONG),
+                Arguments.of("{\"name\":\"name\\u0000\"}", "Укажите корректное название плейлиста")
+        );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"name\":123}", "{\"name\":true}", "{\"name\":[]}", "{\"name\":{}}",
+            "{\"name\":", "{\"name\":\"valid\"} {\"name\":\"extra\"}"})
+    void rejectsWrongTypesAndMalformedJsonBeforeCallingTheService(String body) throws Exception {
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
+    @Test
+    void listsAnEmptyArray() throws Exception {
+        when(playlists.list()).thenReturn(List.of());
+
+        mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+}

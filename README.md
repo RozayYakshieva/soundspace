@@ -19,6 +19,27 @@ docker compose up --build -d
 
 Остановить сервисы можно командой `docker compose down`. Данные PostgreSQL сохраняются в именованном томе `postgres-data`.
 
+## Backend tests
+
+Run the regular backend tests from the repository root with Java 21 and Maven. These tests run without PostgreSQL.
+
+```sh
+mvn -B -ntp -f backend/pom.xml test
+```
+
+From the repository root, start the isolated database, run the full suite, and stop the test services.
+
+```sh
+docker compose -p soundspace-backend-tests -f compose.test.yaml up -d --wait test-db
+docker compose -p soundspace-backend-tests -f compose.test.yaml run --rm -T backend-tests
+docker compose -p soundspace-backend-tests -f compose.test.yaml down
+```
+
+The test database runs on a private network with its own PostgreSQL 17 instance and temporary storage.
+The test runner supplies the dedicated credentials and enables the suite with `-Dsoundspace.integration=true`.
+An explicit integration run fails during startup if the test database credentials or identity are missing.
+Confirm that `PlaylistPostgresTest` reports **5 tests run, 0 skipped** in the Maven output or in `backend/target/surefire-reports`.
+
 ## Local frontend startup
 
 The frontend uses React, TypeScript, Vite, and Node.js 24.

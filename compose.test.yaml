@@ -1,0 +1,42 @@
+name: soundspace-backend-tests
+
+services:
+  test-db:
+    image: public.ecr.aws/docker/library/postgres:17-alpine
+    command: ["postgres", "-c", "soundspace.integration_database=on"]
+    environment:
+      POSTGRES_DB: soundspace_test
+      POSTGRES_USER: soundspace_test
+      POSTGRES_PASSWORD: &test-db-password soundspace_test_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - test-database
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "soundspace_test", "-d", "soundspace_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  backend-tests:
+    image: public.ecr.aws/docker/library/maven:3.9-eclipse-temurin-21
+    working_dir: /workspace
+    command: ["mvn", "-B", "-ntp", "-Dsoundspace.integration=true", "test"]
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      SOUNDSPACE_TEST_DB_PASSWORD: *test-db-password
+    networks:
+      - default
+      - test-database
+    volumes:
+      - ./backend:/workspace
+      - maven-cache:/root/.m2
+
+networks:
+  test-database:
+    internal: true
+
+volumes:
+  maven-cache:
