@@ -6,7 +6,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 @Entity
+@DynamicUpdate
 @Table(name = "tracks")
 public class Track {
 
@@ -69,6 +72,18 @@ public class Track {
         this.format = format;
         this.createdAt = createdAt;
         this.playCount = 0;
+    }
+
+    public void changeGenre(String genre) {
+        this.genre = genre;
+    }
+
+    public void changeAlbumTitle(String albumTitle) {
+        this.albumTitle = albumTitle;
+    }
+
+    public void changeCoverKey(String coverKey) {
+        this.coverKey = coverKey;
     }
 
     public UUID getId() { return id; }

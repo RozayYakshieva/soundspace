@@ -51,6 +51,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringJUnitWebConfig(SessionSecurityTest.Config.class)
@@ -60,6 +61,7 @@ class SessionSecurityTest {
     private static final String REGISTER = "/api/v1/auth/register";
     private static final String LOGIN = "/api/v1/auth/login";
     private static final String LOGOUT = "/api/v1/auth/logout";
+    private static final String SESSION = "/api/v1/auth/session";
     private static final String PRIVATE_ROUTE = "/api/v1/private";
     private static final String COOKIE_NAME = "SOUNDSPACE_SESSION";
     private static final String TOKEN = "test-session-token";
@@ -156,6 +158,49 @@ class SessionSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"userId\":\"" + USER_ID + "\"}"));
         mvc.perform(get(PRIVATE_ROUTE)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sessionEndpointReturnsTheCurrentProfileAndServerExpiration() throws Exception {
+        Instant expiry = NOW.plus(LIFETIME);
+        storedSessions.put(TOKEN_HASH, new StoredSession(USER_ID, expiry));
+        var details = mock(SessionRepository.SessionDetails.class);
+        when(details.getUserId()).thenReturn(USER_ID);
+        when(details.getEmail()).thenReturn("alice@example.test");
+        when(details.getName()).thenReturn("Alice");
+        when(details.getExpiresAt()).thenReturn(expiry);
+        when(sessions.findActiveDetails(TOKEN_HASH, NOW)).thenReturn(Optional.of(details));
+
+        mvc.perform(get(SESSION)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SESSION).cookie(new Cookie(COOKIE_NAME, TOKEN)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                .andExpect(jsonPath("$.userId").value(USER_ID.toString()))
+                .andExpect(jsonPath("$.email").value("alice@example.test"))
+                .andExpect(jsonPath("$.name").value("Alice"))
+                .andExpect(jsonPath("$.issuedAt").value(NOW.toEpochMilli()))
+                .andExpect(jsonPath("$.expiresAt").value(expiry.toEpochMilli()))
+                .andExpect(jsonPath("$.serverTime").value(NOW.toEpochMilli()))
+                .andExpect(jsonPath("$.tokenHash").doesNotExist());
+
+        when(clock.now()).thenReturn(expiry);
+        mvc.perform(get(SESSION).cookie(new Cookie(COOKIE_NAME, TOKEN)))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+    }
+
+    @Test
+    void sessionEndpointRejectsSessionRevokedAfterAuthentication() throws Exception {
+        storedSessions.put(TOKEN_HASH, new StoredSession(USER_ID, NOW.plus(LIFETIME)));
+        when(sessions.findActiveDetails(TOKEN_HASH, NOW)).thenAnswer(call -> {
+            storedSessions.remove(TOKEN_HASH);
+            return Optional.empty();
+        });
+
+        mvc.perform(get(SESSION).cookie(new Cookie(COOKIE_NAME, TOKEN)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().json(AUTH_REQUIRED))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
     }
 
     @Test

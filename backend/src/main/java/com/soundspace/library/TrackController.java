@@ -1,14 +1,15 @@
 package com.soundspace.library;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.soundspace.common.ICurrentUser;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,34 @@ class TrackController {
         return library.list(currentUser.userId()).stream().map(TrackResponse::from).toList();
     }
 
+    @PatchMapping("/{id}")
+    TrackResponse update(@PathVariable UUID id, @RequestBody UpdateTrackRequest request) {
+        Track track = library.updateMetadata(currentUser.userId(), id, request.genre(), request.albumTitle());
+        return TrackResponse.from(track);
+    }
+
+    @PutMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    TrackResponse setCover(
+            @PathVariable UUID id,
+            @RequestParam(value = "image", required = false) MultipartFile image) throws IOException {
+        UUID owner = currentUser.userId();
+        String filename = image == null ? null : image.getOriginalFilename();
+        long size = image == null ? 0 : image.getSize();
+
+        try (InputStream in = image == null ? InputStream.nullInputStream() : image.getInputStream()) {
+            return TrackResponse.from(library.setCover(owner, id, filename, size, in));
+        }
+    }
+
+    // Обложки нет: 404, клиент показывает изображение-заглушку
+    @GetMapping("/{id}/cover")
+    ResponseEntity<Resource> cover(@PathVariable UUID id) {
+        TrackCover cover = library.openCover(currentUser.userId(), id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(cover.format().mimeType()))
+                .body(cover.resource());
+    }
+
     @GetMapping("/{id}/stream")
     ResponseEntity<Resource> stream(
             @PathVariable UUID id,
@@ -80,5 +109,8 @@ class TrackController {
     ResponseEntity<Void> delete(@PathVariable UUID id) {
         library.delete(currentUser.userId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    record UpdateTrackRequest(String genre, @JsonProperty("album_title") String albumTitle) {
     }
 }
