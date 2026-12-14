@@ -831,3 +831,33 @@
   opacity: 0.3;
   cursor: default;
 }
+
+/* ---------- player volume ---------- */
+.player__volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  width: 110px;
+}
+.player__slider--volume {
+  height: 4px; /* Slightly thinner than the seek bar */
+}
+.player__slider--volume::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+.player__slider--volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+/* Hide volume on very small screens to prevent overflow */
+@media (max-width: 640px) {
+  .player__volume {
+    display: none;
+  }
+  .player__progress {
+    max-width: 100%;
+  }
+}

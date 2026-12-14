@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Track } from "../api";
-import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "../icons";
+import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, VolumeIcon, VolumeMuteIcon } from "../icons";
 
 interface PlayerProps {
     track: Track;
@@ -8,8 +8,8 @@ interface PlayerProps {
     onTogglePlay: () => void;
     onNext: () => void;
     onPrev: () => void;
-    hasNext: boolean; // To disable button if at end of list
-    hasPrev: boolean; // To disable button if at start of list
+    hasNext: boolean;
+    hasPrev: boolean;
 }
 
 function formatTime(seconds: number): string {
@@ -23,6 +23,8 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
     const audioRef = useRef<HTMLAudioElement>(null);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
+    // NEW: Volume state (0-100)
+    const [volume, setVolume] = useState(100);
 
     // Auto play/pause when state or track changes
     useEffect(() => {
@@ -39,10 +41,14 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
         setDuration(0);
     }, [track.id]);
 
-    // TASK REQUIREMENT: When track ends, automatically start next
-    const handleEnded = () => {
-        onNext();
-    };
+    // NEW: Apply volume to audio element whenever it changes
+    useEffect(() => {
+        if (audioRef.current) {
+            audioRef.current.volume = volume / 100;
+        }
+    }, [volume]);
+
+    const handleEnded = () => onNext();
 
     const handleTimeUpdate = () => {
         if (audioRef.current) setCurrentTime(audioRef.current.currentTime);
@@ -60,6 +66,11 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
         }
     };
 
+    // NEW: Handle volume changes
+    const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setVolume(Number(e.target.value));
+    };
+
     const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
     return (
@@ -75,32 +86,13 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
             <div className="player__controls">
                 {/* Navigation Buttons */}
                 <div className="player__nav">
-                    <button
-                        className="player__nav-btn"
-                        onClick={onPrev}
-                        disabled={!hasPrev}
-                        aria-label="Previous track"
-                        type="button"
-                    >
+                    <button className="player__nav-btn" onClick={onPrev} disabled={!hasPrev} aria-label="Previous track" type="button">
                         <SkipBackIcon size={20} />
                     </button>
-
-                    <button
-                        className="player__btn"
-                        onClick={onTogglePlay}
-                        aria-label={isPlaying ? "Pause" : "Play"}
-                        type="button"
-                    >
+                    <button className="player__btn" onClick={onTogglePlay} aria-label={isPlaying ? "Pause" : "Play"} type="button">
                         {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
                     </button>
-
-                    <button
-                        className="player__nav-btn"
-                        onClick={onNext}
-                        disabled={!hasNext}
-                        aria-label="Next track"
-                        type="button"
-                    >
+                    <button className="player__nav-btn" onClick={onNext} disabled={!hasNext} aria-label="Next track" type="button">
                         <SkipForwardIcon size={20} />
                     </button>
                 </div>
@@ -110,6 +102,7 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
                     <div className="player__author">{track.author}</div>
                 </div>
 
+                {/* Seek Slider */}
                 <div className="player__progress">
                     <span className="player__time">{formatTime(currentTime)}</span>
                     <input
@@ -123,6 +116,28 @@ export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext
                         aria-label="Track progress"
                     />
                     <span className="player__time">{formatTime(duration)}</span>
+                </div>
+
+                {/* NEW: Volume Control */}
+                <div className="player__volume">
+                    <button
+                        className="player__nav-btn"
+                        onClick={() => setVolume(volume === 0 ? 100 : 0)}
+                        aria-label={volume === 0 ? "Unmute" : "Mute"}
+                        type="button"
+                    >
+                        {volume === 0 ? <VolumeMuteIcon size={20} /> : <VolumeIcon size={20} />}
+                    </button>
+                    <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={volume}
+                        onChange={handleVolumeChange}
+                        className="player__slider player__slider--volume"
+                        style={{ "--progress": `${volume}%` } as React.CSSProperties}
+                        aria-label="Volume"
+                    />
                 </div>
             </div>
         </div>
