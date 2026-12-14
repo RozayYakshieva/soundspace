@@ -3,7 +3,9 @@ package com.soundspace.playlist;
 import com.soundspace.common.ApiErrors;
 import com.soundspace.library.TrackResponse;
 import jakarta.validation.Valid;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,10 +13,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +45,28 @@ class PlaylistController {
     @GetMapping
     List<PlaylistResponse> list() {
         return playlists.list().stream().map(PlaylistResponse::from).toList();
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@PathVariable UUID id) {
+        playlists.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    PlaylistResponse setCover(@PathVariable UUID id, @RequestParam(value = "image", required = false) MultipartFile image) {
+        String filename = image == null ? null : image.getOriginalFilename();
+        long size = image == null ? 0 : image.getSize();
+        InputStreamSource content = image == null ? InputStream::nullInputStream : image;
+        return PlaylistResponse.from(playlists.setCover(id, filename, size, content));
+    }
+
+    @GetMapping("/{id}/cover")
+    ResponseEntity<byte[]> cover(@PathVariable UUID id) {
+        var cover = playlists.openCover(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(cover.format().mimeType()))
+                .body(cover.content());
     }
 
     @GetMapping("/{id}/tracks")
