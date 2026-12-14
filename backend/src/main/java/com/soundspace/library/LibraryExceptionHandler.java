@@ -1,6 +1,7 @@
 package com.soundspace.library;
 
 import com.soundspace.common.ApiErrors;
+import com.soundspace.common.InvalidImageException;
 import com.soundspace.storage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -28,6 +29,10 @@ public class LibraryExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ApiErrors> tooLarge(MaxUploadSizeExceededException e, HttpServletRequest request) {
         String path = request.getRequestURI();
+        if (path.startsWith(request.getContextPath() + "/api/v1/playlists/") && path.endsWith("/cover")) {
+            return ResponseEntity.status(413)
+                    .body(ApiErrors.of("image", InvalidImageException.INVALID_FORMAT_OR_SIZE));
+        }
         boolean trackCover = path.startsWith("/api/v1/tracks/") && path.endsWith("/cover");
         if (trackCover) {
             return ResponseEntity.status(413).body(ApiErrors.of("image", "Размер изображения превышает 10 МБ"));
