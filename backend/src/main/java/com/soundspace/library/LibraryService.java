@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.BufferedInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,7 +26,6 @@ import java.util.UUID;
 public class LibraryService {
 
     private static final Logger log = LoggerFactory.getLogger(LibraryService.class);
-    private static final int IMAGE_HEAD_BYTES = 8;
 
     private final TrackUploadValidator validator;
     private final TrackMetadataValidator metadataValidator;
@@ -116,7 +114,7 @@ public class LibraryService {
         Track track = getOwned(ownerId, trackId);
 
         BufferedInputStream image = new BufferedInputStream(content);
-        ImageFormat format = validateImage(filename, fileSize, peekHead(image));
+        ImageFormat format = validateImage(filename, fileSize, ImageValidator.peekHeader(image));
 
         String oldKey = track.getCoverKey();
         String newKey = "covers/" + ids.newId() + "." + format.extension();
@@ -188,18 +186,6 @@ public class LibraryService {
                 case TOO_LARGE -> new ValidationException(Kind.FILE_TOO_LARGE, "image",
                         "Размер изображения превышает 10 МБ");
             };
-        }
-    }
-
-    // Читает первые байты и возвращает поток в начало, чтобы файл сохранился целиком
-    private static byte[] peekHead(BufferedInputStream in) {
-        try {
-            in.mark(IMAGE_HEAD_BYTES);
-            byte[] head = in.readNBytes(IMAGE_HEAD_BYTES);
-            in.reset();
-            return head;
-        } catch (IOException e) {
-            throw new StorageException("Не удалось прочитать изображение", e);
         }
     }
 

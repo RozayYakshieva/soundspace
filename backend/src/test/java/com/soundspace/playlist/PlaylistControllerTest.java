@@ -6,7 +6,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -16,12 +18,15 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -129,6 +134,36 @@ class PlaylistControllerTest {
     @Test
     void rejectsMalformedPlaylistIdBeforeCallingTheService() throws Exception {
         mvc.perform(get(PATH + "/not-a-uuid/tracks")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
+    @Test
+    void deletesPlaylistAndReturnsNoContent() throws Exception {
+        mvc.perform(delete(PATH + "/{id}", ID))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(playlists).delete(ID);
+    }
+
+    @Test
+    void forwardsMultipartImageAndReturnsUpdatedPlaylist() throws Exception {
+        byte[] content = {1, 2, 3};
+        var playlist = new Playlist(ID, OWNER, "Плейлист", NOW);
+        playlist.changeCoverKey("cover.png");
+        when(playlists.setCover(eq(ID), eq("cover.png"), eq(3L), any())).thenReturn(playlist);
+
+        mvc.perform(multipart(HttpMethod.PUT, PATH + "/{id}/cover", ID)
+                        .file(new MockMultipartFile("image", "cover.png", "image/png", content)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.cover_available").value(true));
+    }
+
+    @Test
+    void rejectsMalformedPlaylistDeletionIdBeforeCallingTheService() throws Exception {
+        mvc.perform(delete(PATH + "/{id}", "not-a-uuid")).andExpect(status().isBadRequest());
 
         verifyNoInteractions(playlists);
     }
