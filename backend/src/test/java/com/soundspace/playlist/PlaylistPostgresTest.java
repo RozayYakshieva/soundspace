@@ -3,6 +3,7 @@ package com.soundspace.playlist;
 import com.soundspace.SoundSpaceApplication;
 import com.soundspace.common.IClock;
 import com.soundspace.common.IIdGenerator;
+import com.soundspace.storage.FileStorage;
 import jakarta.servlet.Filter;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +30,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -79,6 +83,9 @@ class PlaylistPostgresTest {
 
     @Autowired
     private JsonMapper json;
+
+    @Autowired
+    private FileStorage storage;
 
     @MockitoBean
     private IClock clock;
@@ -474,6 +481,91 @@ class PlaylistPostgresTest {
         }
     }
 
+    @Test
+    void deletesPlaylistAndItsMembershipsWhileKeepingTheTrackAndAudio() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Delete\"}", "Delete", NOW);
+        UUID otherPlaylistId = create(owner, "{\"name\":\"Keep\"}", "Keep", NOW);
+        UUID trackId = insertTrack(owner, "Shared track");
+        insertMembership(playlistId, trackId, 1);
+        insertMembership(otherPlaylistId, trackId, 5);
+        String audioKey = "audio/" + trackId + ".mp3";
+        byte[] audio = {1, 2, 3};
+        storage.save(audioKey, new ByteArrayInputStream(audio));
+
+        try {
+            mvc.perform(deletePlaylist(playlistId).cookie(owner.cookie()))
+                    .andExpect(status().isNoContent()).andExpect(content().string(""));
+            mvc.perform(get(PATH).cookie(owner.cookie()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].id", contains(otherPlaylistId.toString())));
+            mvc.perform(get("/api/v1/tracks").cookie(owner.cookie()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].id", contains(trackId.toString())));
+            mvc.perform(get("/api/v1/tracks/{id}/stream", trackId).cookie(owner.cookie()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().bytes(audio));
+            assertThat(storedMembership(playlistId)).isEmpty();
+            assertThat(storedMembership(otherPlaylistId)).containsExactly(new Membership(trackId, 5));
+
+            mvc.perform(deletePlaylist(playlistId).cookie(owner.cookie()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+        } finally {
+            storage.delete(audioKey);
+        }
+    }
+
+    @Test
+    void rejectsUnauthorizedPlaylistDeletionWithoutChangingThePlaylistOrMemberships() throws Exception {
+        TestUser owner = registerAndLogin();
+        TestUser otherUser = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Private\"}", "Private", NOW);
+        UUID trackId = insertTrack(owner, "Track");
+        insertMembership(playlistId, trackId, 1);
+
+        mvc.perform(deletePlaylist(playlistId))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(deletePlaylist(playlistId).cookie(new Cookie(COOKIE_NAME, "unknown")))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(deletePlaylist(playlistId).cookie(otherUser.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+        mvc.perform(deletePlaylist(UUID.randomUUID()).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+
+        assertThat(storedPlaylist(playlistId)).isEqualTo(new StoredPlaylist(owner.id(), "Private", null, NOW));
+        assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void serializesPlaylistDeletionWithTrackMembershipChanges(boolean addingTrack) throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Concurrent deletion\"}", "Concurrent deletion", NOW);
+        UUID trackId = insertTrack(owner, "Track");
+        if (!addingTrack) {
+            insertMembership(playlistId, trackId, 1);
+        }
+        var membershipChange = addingTrack ? addTrack(playlistId, trackId) : removeTrack(playlistId, trackId);
+
+        var responses = writeConcurrently(owner, playlistId, deletePlaylist(playlistId), membershipChange);
+
+        assertThat(responses.getFirst().getStatus()).isEqualTo(204);
+        var membershipResponse = responses.getLast();
+        assertThat(membershipResponse.getStatus()).isIn(addingTrack ? 201 : 204, 404);
+        if (membershipResponse.getStatus() == 404) {
+            assertThat(json.readTree(membershipResponse.getContentAsString()).at("/errors/playlist").asString())
+                    .isEqualTo("Плейлист не найден");
+        }
+        assertNoPlaylists(owner);
+        assertThat(storedMembership(playlistId)).isEmpty();
+        mvc.perform(get("/api/v1/tracks").cookie(owner.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(trackId.toString())));
+    }
+
     private List<MockHttpServletResponse> writeConcurrently(TestUser owner, UUID playlistId,
                                                            MockHttpServletRequestBuilder firstRequest,
                                                            MockHttpServletRequestBuilder secondRequest) throws Exception {
@@ -523,6 +615,10 @@ class PlaylistPostgresTest {
                 """)
                 .param("owner", owner.id()).param("createdAt", OffsetDateTime.parse(NOW.toString()))
                 .param("count", count).param("playlist", playlistId).update();
+    }
+
+    private MockHttpServletRequestBuilder deletePlaylist(UUID playlistId) {
+        return delete(PATH + "/{id}", playlistId).header(HttpHeaders.ORIGIN, ORIGIN);
     }
 
     private MockHttpServletRequestBuilder removeTrack(UUID playlistId, UUID trackId) {

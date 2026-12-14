@@ -83,10 +83,18 @@ class PlaylistService {
         }
     }
 
-    private void requireOwnedPlaylist(Optional<Playlist> candidate, UUID ownerId) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    void delete(UUID playlistId) {
+        UUID ownerId = currentUser.userId();
+        Playlist playlist = requireOwnedPlaylist(playlists.findForUpdate(playlistId), ownerId);
+        playlists.delete(playlist);
+    }
+
+    private Playlist requireOwnedPlaylist(Optional<Playlist> candidate, UUID ownerId) {
         Playlist playlist = candidate.orElseThrow(() -> new NotFoundException("playlist", "Плейлист не найден"));
         if (!playlist.ownerId().equals(ownerId)) {
             throw new ForbiddenException("playlist", "Нет доступа к плейлисту");
         }
+        return playlist;
     }
 }

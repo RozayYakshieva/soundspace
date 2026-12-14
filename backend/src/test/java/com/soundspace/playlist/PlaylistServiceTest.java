@@ -147,6 +147,39 @@ class PlaylistServiceTest {
     }
 
     @Test
+    void deletesOnlyTheLockedPlaylistOwnedByTheRequester() {
+        var owned = new Playlist(ID, OWNER, "Плейлист", NOW);
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(owned));
+
+        service.delete(ID);
+
+        verify(repository).delete(owned);
+        verifyNoInteractions(library);
+    }
+
+    @Test
+    void rejectsDeletionOfAnotherUsersPlaylist() {
+        var foreign = new Playlist(ID, UUID.randomUUID(), "Чужой плейлист", NOW);
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(foreign));
+
+        assertThatThrownBy(() -> service.delete(ID)).isInstanceOf(ForbiddenException.class);
+
+        verify(repository, never()).delete(any(Playlist.class));
+    }
+
+    @Test
+    void rejectsDeletionOfAMissingPlaylist() {
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(ID)).isInstanceOf(NotFoundException.class);
+
+        verify(repository, never()).delete(any(Playlist.class));
+    }
+
+    @Test
     void listsOnlyThroughTheOwnerScopedQuery() {
         var owned = new Playlist(ID, OWNER, "Дорога домой", NOW);
         when(currentUser.userId()).thenReturn(OWNER);

@@ -134,6 +134,22 @@ class PlaylistControllerTest {
     }
 
     @Test
+    void deletesPlaylistAndReturnsNoContent() throws Exception {
+        mvc.perform(delete(PATH + "/{id}", ID))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(playlists).delete(ID);
+    }
+
+    @Test
+    void rejectsMalformedPlaylistDeletionIdBeforeCallingTheService() throws Exception {
+        mvc.perform(delete(PATH + "/{id}", "not-a-uuid")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
+    @Test
     void removesTrackUsingBothPathIdsAndReturnsNoContent() throws Exception {
         UUID trackId = UUID.randomUUID();
 

@@ -41,6 +41,12 @@ class PlaylistController {
         return playlists.list().stream().map(PlaylistResponse::from).toList();
     }
 
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@PathVariable UUID id) {
+        playlists.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}/tracks")
     List<TrackResponse> listTracks(@PathVariable UUID id) {
         return playlists.listTracks(id).stream().map(TrackResponse::from).toList();
