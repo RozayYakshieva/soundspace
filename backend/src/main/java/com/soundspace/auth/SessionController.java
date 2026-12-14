@@ -24,13 +24,13 @@ class SessionController {
 
     @PostMapping("/api/v1/auth/login")
     ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest servletRequest) {
-        var session = sessions.login(request.email(), request.password());
+        var session = sessions.login(request.email(), request.password(),
+                userId -> OperationLogContext.identifyUser(servletRequest, userId));
         if (session.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(AuthErrors.auth("Неверный адрес электронной почты или пароль"));
         }
         var issued = session.get();
-        OperationLogContext.identifyUser(servletRequest, issued.userId());
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.issue(issued.token()).toString()).build();
     }
 

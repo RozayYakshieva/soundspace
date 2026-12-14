@@ -1,6 +1,7 @@
 package com.soundspace.playlist;
 
 import com.soundspace.SoundSpaceApplication;
+import com.soundspace.common.ITokenGenerator;
 import com.soundspace.storage.FileStorage;
 import com.soundspace.storage.StorageException;
 import org.junit.jupiter.api.AfterEach;
@@ -33,14 +34,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest(classes = SoundSpaceApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -71,6 +75,8 @@ class OperationLoggingPostgresTest {
     private JdbcClient jdbc;
     @MockitoSpyBean
     private FileStorage storage;
+    @MockitoSpyBean
+    private ITokenGenerator tokens;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final List<UUID> createdUsers = new ArrayList<>();
@@ -109,6 +115,36 @@ class OperationLoggingPostgresTest {
                 .param("id", userId).query(String.class).single();
         assertThat(output.getAll()).doesNotContain(PASSWORD, "wrong-password-51", email, passwordHash,
                 cookie, cookie.substring(cookie.indexOf('=') + 1), AUTH_HEADER);
+    }
+
+    @Test
+    void malformedCookieDoesNotAppearInTomcatOutput(CapturedOutput output) throws Exception {
+        String marker = "private-malformed-cookie-51";
+        var result = exchange(request("/auth/session").header("Cookie", "SOUNDSPACE_SESSION=" + marker + ",invalid")
+                .GET().build(), "auth.session", 401, output);
+
+        assertIds(result, null, null);
+        assertThat(output.getAll()).doesNotContain(marker);
+    }
+
+    @Test
+    void reportsVerifiedUserWhenSessionInsertIsRejected(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        UUID userId = register(email, output);
+        String cookie = login(email, userId, output);
+        String token = cookie.substring(cookie.indexOf('=') + 1);
+        String tokenHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(token.getBytes(StandardCharsets.UTF_8)));
+        doReturn(token).when(tokens).newToken();
+
+        var result = exchange(jsonPost("/auth/login", credentials(email, PASSWORD)), "auth.login", 500, output);
+
+        assertIds(result, userId, null);
+        assertThat(result.response().headers().firstValue("set-cookie")).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM sessions WHERE user_id = :id")
+                .param("id", userId).query(Integer.class).single()).isEqualTo(1);
+        assertSafeDiagnostic(output, result, "org.hibernate.orm.jdbc.error");
+        assertThat(output.getAll()).doesNotContain(PASSWORD, token, tokenHash, "duplicate key value");
     }
 
     @Test
@@ -166,8 +202,11 @@ class OperationLoggingPostgresTest {
     void logsValidationBeforeTheControllerWithoutLoggingRequestData(CapturedOutput output) throws Exception {
         var owner = account(output);
         String marker = "PrivateMalformedJsonToken";
-        assertIds(exchange(jsonPost("/auth/login", "{\"password\":" + marker + "}"),
-                "auth.login", 400, output), null, null);
+        var unreadableJson = exchange(jsonPost("/auth/login", "{\"password\":" + marker + "}"),
+                "auth.login", 400, output);
+        assertIds(unreadableJson, null, null);
+        assertSafeDiagnostic(output, unreadableJson,
+                "org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver");
         assertIds(exchange(request("/tracks/unparseable-private-reference").header("Cookie", owner.cookie())
                 .DELETE().build(), "track.delete", 400, output), owner.id(), null);
         UUID rejectedId = UUID.randomUUID();
@@ -309,6 +348,15 @@ class OperationLoggingPostgresTest {
 
     private List<JsonNode> operationLogs(CapturedOutput output) {
         return jsonLogs(output).stream().filter(log -> log.has("operation")).toList();
+    }
+
+    private void assertSafeDiagnostic(CapturedOutput output, LoggedResponse result, String source) {
+        assertThat(jsonLogs(output)).anySatisfy(log -> {
+            assertThat(log.path("source_logger").asString()).isEqualTo(source);
+            assertThat(log.path("request_id").asString()).isEqualTo(result.event().path("request_id").asString());
+            assertThat(log.path("message").asString()).isEqualTo("Server diagnostic");
+            assertThat(log.has("stack_trace")).isFalse();
+        });
     }
 
     private List<JsonNode> jsonLogs(CapturedOutput output) {

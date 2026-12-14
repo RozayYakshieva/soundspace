@@ -18,12 +18,13 @@ logging:
     format:
       console: logstash
   level:
-    # These loggers can print request fragments, file metadata, SQL values, or raw exception messages.
-    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: "OFF"
+    # Transport and container errors can print raw headers or exception messages outside the request MDC.
     org.apache.catalina.core.ContainerBase: "OFF"
     org.apache.coyote.http11.Http11Processor: "OFF"
-    org.hibernate.orm.jdbc.error: "OFF"
-    org.jaudiotagger: "OFF"
+    org.apache.tomcat.util.http.parser.Cookie: "OFF"
+    org.apache.tomcat.util.http.Rfc6265CookieProcessor: "INFO"
+    # MVC, JDBC and audio diagnostics are sanitized by SafeDiagnosticFilter.
+    org.jaudiotagger: "WARN"
 
 storage:
   media-path: /app/media
