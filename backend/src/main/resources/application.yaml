@@ -13,6 +13,18 @@ spring:
       max-file-size: 50MB
       max-request-size: 55MB
 
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    # These loggers can print request fragments, file metadata, SQL values, or raw exception messages.
+    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: "OFF"
+    org.apache.catalina.core.ContainerBase: "OFF"
+    org.apache.coyote.http11.Http11Processor: "OFF"
+    org.hibernate.orm.jdbc.error: "OFF"
+    org.jaudiotagger: "OFF"
+
 storage:
   media-path: /app/media
 

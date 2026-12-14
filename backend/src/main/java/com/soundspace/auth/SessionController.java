@@ -1,5 +1,7 @@
 package com.soundspace.auth;
 
+import com.soundspace.logging.OperationLogContext;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,13 +23,15 @@ class SessionController {
     }
 
     @PostMapping("/api/v1/auth/login")
-    ResponseEntity<?> login(@RequestBody LoginRequest request) {
-        var token = sessions.login(request.email(), request.password());
-        if (token.isEmpty()) {
+    ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+        var session = sessions.login(request.email(), request.password());
+        if (session.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(AuthErrors.auth("Неверный адрес электронной почты или пароль"));
         }
-        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.issue(token.get()).toString()).build();
+        var issued = session.get();
+        OperationLogContext.identifyUser(servletRequest, issued.userId());
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.issue(issued.token()).toString()).build();
     }
 
     @GetMapping("/api/v1/auth/session")

@@ -35,7 +35,7 @@ class SessionService {
         this.dummyPasswordHash = passwords.encode("unused-password");
     }
 
-    Optional<String> login(String email, String password) {
+    Optional<IssuedSession> login(String email, String password) {
         if (email == null || password == null || email.isBlank() || email.indexOf('\0') >= 0) {
             return Optional.empty();
         }
@@ -47,8 +47,12 @@ class SessionService {
         }
 
         String token = tokens.newToken();
-        sessions.insert(hash(token), account.get().id(), clock.now().plus(LIFETIME));
-        return Optional.of(token);
+        UUID userId = account.get().id();
+        sessions.insert(hash(token), userId, clock.now().plus(LIFETIME));
+        return Optional.of(new IssuedSession(userId, token));
+    }
+
+    record IssuedSession(UUID userId, String token) {
     }
 
     Optional<AuthenticatedSession> authenticate(String token) {
