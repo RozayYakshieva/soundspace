@@ -1,15 +1,19 @@
-import { AuthProvider } from "./AuthProvider";
-import { useAuth } from "./auth-context";
-import { Equalizer } from "./components/Equalizer";
-import { NoticeBanner } from "./components/NoticeBanner";
-import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons";
-import LibraryPage from "./pages/LibraryPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import "./App.css";
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { AuthProvider } from "./AuthProvider"
+import { useAuth } from "./auth-context"
+import { Equalizer } from "./components/Equalizer"
+import { NoticeBanner } from "./components/NoticeBanner"
+import Layout from "./components/Layout"
+import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons"
+import LibraryPage from "./pages/LibraryPage"
+import LoginPage from "./pages/LoginPage"
+import RegisterPage from "./pages/RegisterPage"
+import { PlaylistsPage } from "./pages/PlaylistsPage";
+import SearchPage from "./pages/SearchPage"
+import "./App.css"
 
 function AuthScreen() {
-  const { authView, notice, dismissNotice } = useAuth();
+  const { authView, notice, dismissNotice } = useAuth()
   return (
       <div className="auth">
         <aside className="auth__hero">
@@ -36,18 +40,10 @@ function AuthScreen() {
             <Equalizer bars={28} className="auth__eq" />
           </div>
           <ul className="auth__features">
-            <li>
-              <UploadIcon size={18} /> Upload and store tracks
-            </li>
-            <li>
-              <ListIcon size={18} /> Playlists for every mood
-            </li>
-            <li>
-              <SearchIcon size={18} /> Search by title and artist
-            </li>
-            <li>
-              <PlayIcon size={18} /> A player right in your browser
-            </li>
+            <li><UploadIcon size={18} /> Upload and store tracks</li>
+            <li><ListIcon size={18} /> Playlists for every mood</li>
+            <li><SearchIcon size={18} /> Search by title and artist</li>
+            <li><PlayIcon size={18} /> A player right in your browser</li>
           </ul>
         </aside>
         <main className="auth__panel">
@@ -58,33 +54,25 @@ function AuthScreen() {
           <p className="auth__foot">SoundSpace · personal music library</p>
         </main>
       </div>
-  );
+  )
 }
 
-// function Shell() {
-//   const { user, checkingSession, sessionError, retrySession } = useAuth();
-//
-//   if (checkingSession || sessionError) {
-//     return (
-//         <main className="lib-main" aria-busy={checkingSession}>
-//           {checkingSession ? (
-//               <p role="status">Checking your session…</p>
-//           ) : (
-//               <>
-//                 <p role="alert">{sessionError}</p>
-//                 <button type="button" className="btn btn--ghost" onClick={retrySession}>Try again</button>
-//               </>
-//           )}
-//         </main>
-//     );
-//   }
-//
-//   return user ? <LibraryPage key={user.id} user={user} /> : <AuthScreen />;
-// }
-
 function Shell() {
-  const { user } = useAuth();
-  return user ? <LibraryPage /> : <AuthScreen />;
+  const { user } = useAuth()
+  if (!user) {
+    return <AuthScreen />
+  }
+  return (
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<LibraryPage />} />
+            <Route path="playlists" element={<PlaylistsPage />} />
+            <Route path="search" element={<SearchPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+  )
 }
 
 export default function App() {
@@ -92,5 +80,5 @@ export default function App() {
       <AuthProvider>
         <Shell />
       </AuthProvider>
-  );
+  )
 }

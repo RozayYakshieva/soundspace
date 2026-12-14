@@ -2,6 +2,10 @@ package com.soundspace.library;
 
 import com.soundspace.common.IClock;
 import com.soundspace.common.IIdGenerator;
+import com.soundspace.common.ImageFormat;
+import com.soundspace.common.ImageValidator;
+import com.soundspace.common.NotFoundException;
+import com.soundspace.library.ValidationException.Kind;
 import com.soundspace.storage.FileStorage;
 import com.soundspace.storage.StorageException;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,8 +34,11 @@ class LibraryServiceTest {
     private static final UUID TRACK_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID OTHER_USER = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final String KEY = "audio/" + TRACK_ID + ".mp3";
+    private static final String COVER_KEY = "covers/" + TRACK_ID + ".png";   // ids.newId() всегда TRACK_ID
+    private static final String OLD_COVER_KEY = "covers/old.jpg";
     private static final Instant NOW = Instant.parse("2026-12-11T10:00:00Z");
     private static final Resource SAVED = new ByteArrayResource(new byte[]{1});
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
     @Mock FileStorage storage;
     @Mock IAudioMetadataReader metadata;
@@ -44,7 +51,7 @@ class LibraryServiceTest {
     @BeforeEach
     void setUp() {
         service = new LibraryService(new TrackUploadValidator(), new TrackMetadataValidator(),
-                storage, metadata, tracks, ids, clock);
+                new ImageValidator(), storage, metadata, tracks, ids, clock);
         lenient().when(ids.newId()).thenReturn(TRACK_ID);
         lenient().when(clock.now()).thenReturn(NOW);
     }
@@ -54,9 +61,19 @@ class LibraryServiceTest {
                 new ByteArrayInputStream(new byte[]{1}));
     }
 
+    private Track setCover() {
+        return service.setCover(OWNER, TRACK_ID, "cover.png", PNG.length, new ByteArrayInputStream(PNG));
+    }
+
     private Track ownTrack() {
         return new Track(TRACK_ID, OWNER, "Song", "Artist", BigDecimal.ONE,
                 KEY, 1000, AudioFormat.MP3, NOW);
+    }
+
+    private Track trackWithCover(String coverKey) {
+        Track track = ownTrack();
+        track.changeCoverKey(coverKey);
+        return track;
     }
 
     @Test
@@ -104,7 +121,7 @@ class LibraryServiceTest {
     void unreadableAudioDeletesFileAndSavesNothing() {
         when(storage.read(KEY)).thenReturn(Optional.of(SAVED));
         when(metadata.readDurationSeconds(SAVED, AudioFormat.MP3))
-                .thenThrow(new ValidationException(ValidationException.Kind.UNSUPPORTED_FORMAT, "audio", "x"));
+                .thenThrow(new ValidationException(Kind.UNSUPPORTED_FORMAT, "audio", "x"));
 
         assertThrows(ValidationException.class, this::upload);
 
@@ -217,7 +234,7 @@ class LibraryServiceTest {
                 () -> service.updateMetadata(OWNER, TRACK_ID, "Rock", "a".repeat(51)));
 
         assertEquals("album_title", e.getField());
-        assertNull(track.getGenre());                      // допустимый жанр тоже не применился
+        assertNull(track.getGenre());
         assertEquals("Old album", track.getAlbumTitle());
         verify(tracks, never()).save(any(Track.class));
     }
@@ -238,6 +255,184 @@ class LibraryServiceTest {
 
         assertThrows(TrackNotFoundException.class,
                 () -> service.updateMetadata(OWNER, TRACK_ID, "Rock", null));
+    }
+
+    @Test
+    void setCoverStoresImageAndUpdatesTrack() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+        when(tracks.updateCoverKey(TRACK_ID, COVER_KEY)).thenReturn(1);
+
+        Track result = setCover();
+
+        assertEquals(COVER_KEY, result.getCoverKey());
+        verify(storage).save(eq(COVER_KEY), any(InputStream.class));
+        verify(storage, never()).delete(any());
+    }
+
+    @Test
+    void setCoverDeletesOldFileOnlyAfterRecordIsUpdated() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(OLD_COVER_KEY)));
+        when(tracks.updateCoverKey(TRACK_ID, COVER_KEY)).thenReturn(1);
+
+        setCover();
+
+        var order = inOrder(storage, tracks);
+        order.verify(storage).save(eq(COVER_KEY), any(InputStream.class));
+        order.verify(tracks).updateCoverKey(TRACK_ID, COVER_KEY);
+        order.verify(storage).delete(OLD_COVER_KEY);
+    }
+
+    @Test
+    void failureToDeleteOldCoverDoesNotFailTheRequest() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(OLD_COVER_KEY)));
+        when(tracks.updateCoverKey(TRACK_ID, COVER_KEY)).thenReturn(1);
+        doThrow(new StorageException("disk error", null)).when(storage).delete(OLD_COVER_KEY);
+
+        assertDoesNotThrow(() -> setCover());
+
+        verify(tracks).updateCoverKey(TRACK_ID, COVER_KEY);
+    }
+
+    @Test
+    void databaseFailureDeletesNewCoverAndKeepsOldOne() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(OLD_COVER_KEY)));
+        when(tracks.updateCoverKey(TRACK_ID, COVER_KEY)).thenThrow(new IllegalStateException("db down"));
+
+        assertThrows(IllegalStateException.class, () -> setCover());
+
+        verify(storage).delete(COVER_KEY);
+        verify(storage, never()).delete(OLD_COVER_KEY);
+    }
+
+    @Test
+    void trackDeletedDuringUploadIsNotFoundAndNewCoverIsRemoved() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+        when(tracks.updateCoverKey(TRACK_ID, COVER_KEY)).thenReturn(0);
+
+        assertThrows(TrackNotFoundException.class, () -> setCover());
+
+        verify(storage).delete(COVER_KEY);
+    }
+
+    @Test
+    void setCoverRejectsUnsupportedExtensionBeforeTouchingStorage() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
+                OWNER, TRACK_ID, "cover.gif", 100, new ByteArrayInputStream(PNG)));
+
+        assertEquals(Kind.UNSUPPORTED_FORMAT, e.getKind());
+        assertEquals("image", e.getField());
+        assertEquals("Неподдерживаемый формат изображения", e.getMessage());
+        verifyNoInteractions(storage);
+        verify(tracks, never()).updateCoverKey(any(), any());
+    }
+
+    @Test
+    void setCoverRejectsFileThatIsNotAnImage() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+        byte[] text = "not an image".getBytes();
+
+        ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
+                OWNER, TRACK_ID, "cover.png", text.length, new ByteArrayInputStream(text)));
+
+        assertEquals(Kind.UNSUPPORTED_FORMAT, e.getKind());
+        assertEquals("Неподдерживаемый формат изображения", e.getMessage());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void setCoverRejectsTooLargeImage() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
+                OWNER, TRACK_ID, "cover.png", 10_000_001L, new ByteArrayInputStream(PNG)));
+
+        assertEquals(Kind.FILE_TOO_LARGE, e.getKind());
+        assertEquals("image", e.getField());
+        assertEquals("Размер изображения превышает 10 МБ", e.getMessage());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void setCoverWithoutFileIsInvalidField() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
+                OWNER, TRACK_ID, null, 0, InputStream.nullInputStream()));
+
+        assertEquals(Kind.INVALID_FIELD, e.getKind());
+        assertEquals("Выберите изображение", e.getMessage());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void setCoverWithEmptyFileIsInvalidField() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
+                OWNER, TRACK_ID, "cover.png", 0, InputStream.nullInputStream()));
+
+        assertEquals(Kind.INVALID_FIELD, e.getKind());
+        assertEquals("Файл пуст", e.getMessage());
+    }
+
+    @Test
+    void setCoverOfForeignTrackIsForbidden() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        assertThrows(TrackAccessDeniedException.class, () -> service.setCover(
+                OTHER_USER, TRACK_ID, "cover.png", PNG.length, new ByteArrayInputStream(PNG)));
+
+        verifyNoInteractions(storage);
+        verify(tracks, never()).updateCoverKey(any(), any());
+    }
+
+    @Test
+    void setCoverOfMissingTrackIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(TrackNotFoundException.class, () -> setCover());
+
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void openCoverReturnsImageAndFormat() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(COVER_KEY)));
+        when(storage.read(COVER_KEY)).thenReturn(Optional.of(SAVED));
+
+        TrackCover cover = service.openCover(OWNER, TRACK_ID);
+
+        assertSame(SAVED, cover.resource());
+        assertEquals(ImageFormat.PNG, cover.format());
+    }
+
+    @Test
+    void openCoverWithoutCoverIsNotFound() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> service.openCover(OWNER, TRACK_ID));
+
+        assertEquals("cover", e.getField());
+        assertEquals("Обложка не найдена", e.getMessage());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void openCoverFailsWhenFileIsMissingInStorage() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(COVER_KEY)));
+        when(storage.read(COVER_KEY)).thenReturn(Optional.empty());
+
+        assertThrows(StorageException.class, () -> service.openCover(OWNER, TRACK_ID));
+    }
+
+    @Test
+    void openCoverOfForeignTrackIsForbidden() {
+        when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(trackWithCover(COVER_KEY)));
+
+        assertThrows(TrackAccessDeniedException.class, () -> service.openCover(OTHER_USER, TRACK_ID));
+        verifyNoInteractions(storage);
     }
 
     @Test
