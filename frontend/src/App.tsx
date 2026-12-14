@@ -1,17 +1,21 @@
-import { AuthProvider } from "./AuthProvider";
-import { useAuth } from "./auth-context"; // <-- Fix: useAuth comes from here
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { AuthProvider } from "./AuthProvider"
+import { useAuth } from "./auth-context"
+import { Equalizer } from "./components/Equalizer"
+import { NoticeBanner } from "./components/NoticeBanner"
 import { PlayerProvider } from "./PlayerContext";
 import { Player } from "./components/Player";
-import { Equalizer } from "./components/Equalizer";
-import { NoticeBanner } from "./components/NoticeBanner";
-import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons";
-import LibraryPage from "./pages/LibraryPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import "./App.css";
+import Layout from "./components/Layout"
+import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons"
+import LibraryPage from "./pages/LibraryPage"
+import LoginPage from "./pages/LoginPage"
+import RegisterPage from "./pages/RegisterPage"
+import { PlaylistsPage } from "./pages/PlaylistsPage";
+import SearchPage from "./pages/SearchPage"
+import "./App.css"
 
 function AuthScreen() {
-  const { authView, notice, dismissNotice } = useAuth();
+  const { authView, notice, dismissNotice } = useAuth()
   return (
       <div className="auth">
         <aside className="auth__hero">
@@ -52,18 +56,26 @@ function AuthScreen() {
           <p className="auth__foot">SoundSpace · personal music library</p>
         </main>
       </div>
-  );
+  )
 }
 
 function Shell() {
-  const { user } = useAuth();
+  const { user } = useAuth()
+  if (!user) {
+    return <AuthScreen />
+  }
   return (
-      <>
-        {user ? <LibraryPage /> : <AuthScreen />}
-        {/* Render Player globally for logged-in users */}
-        {user && <Player />}
-      </>
-  );
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<LibraryPage />} />
+            <Route path="playlists" element={<PlaylistsPage />} />
+            <Route path="search" element={<SearchPage />} />
+          </Route>
+        </Routes>
+          {user && <Player />}
+      </BrowserRouter>
+  )
 }
 
 export default function App() {
