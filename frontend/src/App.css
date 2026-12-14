@@ -800,3 +800,34 @@
 .player__slider::-moz-range-thumb:hover {
   transform: scale(1.2);
 }
+
+/* ---------- player navigation ---------- */
+.player__nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 16px;
+}
+.player__nav-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, transform 0.1s;
+}
+.player__nav-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.player__nav-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.player__nav-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}

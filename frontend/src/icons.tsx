@@ -143,3 +143,20 @@ export function PauseIcon({ size = 20 }: IconProps) {
     );
 }
 
+export function SkipBackIcon({ size = 20 }: IconProps) {
+    return (
+        <svg {...base(size)}>
+            <polygon points="19 20 9 12 19 4 19 20" />
+            <line x1="5" y1="19" x2="5" y2="5" />
+        </svg>
+    );
+}
+
+export function SkipForwardIcon({ size = 20 }: IconProps) {
+    return (
+        <svg {...base(size)}>
+            <polygon points="5 4 15 12 5 20 5 4" />
+            <line x1="19" y1="5" x2="19" y2="19" />
+        </svg>
+    );
+}

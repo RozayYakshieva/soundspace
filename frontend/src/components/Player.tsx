@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Track } from "../api";
-import { PauseIcon, PlayIcon } from "../icons";
+import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "../icons";
 
 interface PlayerProps {
     track: Track;
     isPlaying: boolean;
     onTogglePlay: () => void;
+    onNext: () => void;
+    onPrev: () => void;
+    hasNext: boolean; // To disable button if at end of list
+    hasPrev: boolean; // To disable button if at start of list
 }
 
 function formatTime(seconds: number): string {
@@ -15,7 +19,7 @@ function formatTime(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function Player({ track, isPlaying, onTogglePlay }: PlayerProps) {
+export function Player({ track, isPlaying, onTogglePlay, onNext, onPrev, hasNext, hasPrev }: PlayerProps) {
     const audioRef = useRef<HTMLAudioElement>(null);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -35,20 +39,17 @@ export function Player({ track, isPlaying, onTogglePlay }: PlayerProps) {
         setDuration(0);
     }, [track.id]);
 
+    // TASK REQUIREMENT: When track ends, automatically start next
     const handleEnded = () => {
-        onTogglePlay();
+        onNext();
     };
 
     const handleTimeUpdate = () => {
-        if (audioRef.current) {
-            setCurrentTime(audioRef.current.currentTime);
-        }
+        if (audioRef.current) setCurrentTime(audioRef.current.currentTime);
     };
 
     const handleLoadedMetadata = () => {
-        if (audioRef.current) {
-            setDuration(audioRef.current.duration);
-        }
+        if (audioRef.current) setDuration(audioRef.current.duration);
     };
 
     const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,14 +73,37 @@ export function Player({ track, isPlaying, onTogglePlay }: PlayerProps) {
                 onLoadedMetadata={handleLoadedMetadata}
             />
             <div className="player__controls">
-                <button
-                    className="player__btn"
-                    onClick={onTogglePlay}
-                    aria-label={isPlaying ? "Pause" : "Play"}
-                    type="button"
-                >
-                    {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
-                </button>
+                {/* Navigation Buttons */}
+                <div className="player__nav">
+                    <button
+                        className="player__nav-btn"
+                        onClick={onPrev}
+                        disabled={!hasPrev}
+                        aria-label="Previous track"
+                        type="button"
+                    >
+                        <SkipBackIcon size={20} />
+                    </button>
+
+                    <button
+                        className="player__btn"
+                        onClick={onTogglePlay}
+                        aria-label={isPlaying ? "Pause" : "Play"}
+                        type="button"
+                    >
+                        {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
+                    </button>
+
+                    <button
+                        className="player__nav-btn"
+                        onClick={onNext}
+                        disabled={!hasNext}
+                        aria-label="Next track"
+                        type="button"
+                    >
+                        <SkipForwardIcon size={20} />
+                    </button>
+                </div>
 
                 <div className="player__info">
                     <div className="player__title">{track.title}</div>
