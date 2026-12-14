@@ -43,7 +43,7 @@ export function PlaylistsPage() {
     return (
         <section className="playlists-page">
             <CreatePlaylistForm onCreated={handleCreated} />
-            <PlaylistList playlists={playlists} />
+            <PlaylistList playlists={playlists} onChanged={load} />
         </section>
     );
 }

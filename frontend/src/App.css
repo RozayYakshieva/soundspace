@@ -668,3 +668,154 @@
     padding-top: 88px;
   }
 }
+
+.playlist-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.playlist-cover-placeholder {
+  font-size: 2rem;
+}
+
+.playlist-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cover-upload-btn,
+.add-tracks-btn {
+  padding: 6px 12px;
+  background: var(--surface-2, #282833);
+  color: var(--text, #f4f3f8);
+  border: 1px solid var(--line, #343442);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cover-upload-btn:hover:not(:disabled),
+.add-tracks-btn:hover:not(:disabled) {
+  background: var(--line, #343442);
+}
+
+.cover-upload-btn:disabled,
+.add-tracks-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cover-upload-error {
+  color: var(--rose, #fb7185);
+  font-size: 0.8rem;
+  margin: 4px 0 0;
+}
+
+/* Модалка добавления треков */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.modal {
+  background: var(--surface, #202028);
+  border: 1px solid var(--line, #343442);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 500px;
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  color: var(--text, #f4f3f8);
+}
+
+.modal h2 {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+}
+
+.modal-error {
+  color: var(--rose, #fb7185);
+  margin: 8px 0;
+}
+
+.track-list-modal {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+
+.track-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line, #343442);
+  gap: 12px;
+}
+
+.track-list-item:last-child {
+  border-bottom: none;
+}
+
+.track-list-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.track-list-item__info strong {
+  color: var(--text, #f4f3f8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-list-item__info span {
+  color: var(--muted, #aba9be);
+  font-size: 0.85rem;
+}
+
+.add-track-btn {
+  padding: 6px 12px;
+  background: var(--grad-primary, linear-gradient(135deg, #6d28d9, #9333ea 50%, #c026d3));
+  color: var(--on-primary, #ffffff);
+  border: none;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.add-track-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modal-close-btn {
+  width: 100%;
+  padding: 10px;
+  background: var(--surface-2, #282833);
+  color: var(--text, #f4f3f8);
+  border: 1px solid var(--line, #343442);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  background: var(--line, #343442);
+}
