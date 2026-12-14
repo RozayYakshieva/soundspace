@@ -33,16 +33,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
 
-    // Queue management for Next/Prev across pages
     const [queue, setQueue] = useState<Track[]>([]);
     const [currentIndex, setCurrentIndex] = useState<number | null>(null);
 
-    // Apply volume
     useEffect(() => {
         if (audioRef.current) audioRef.current.volume = volume / 100;
     }, [volume]);
 
-    // Handle play/pause and track changes
     useEffect(() => {
         if (!audioRef.current) return;
         if (isPlaying) {
@@ -101,7 +98,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             hasNext: currentIndex !== null && currentIndex < queue.length - 1,
             hasPrev: currentIndex !== null && currentIndex > 0
         }}>
-            {/* The audio element lives at the root, so it NEVER unmounts when changing pages */}
             {currentTrack && (
                 <audio
                     key={currentTrack.id}

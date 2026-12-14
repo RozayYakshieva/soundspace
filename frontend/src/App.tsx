@@ -1,16 +1,15 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AuthProvider } from "./AuthProvider"
 import { useAuth } from "./auth-context"
+import { PlayerProvider } from "./PlayerContext"
 import { Equalizer } from "./components/Equalizer"
 import { NoticeBanner } from "./components/NoticeBanner"
-import { PlayerProvider } from "./PlayerContext";
-import { Player } from "./components/Player";
 import Layout from "./components/Layout"
 import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons"
 import LibraryPage from "./pages/LibraryPage"
 import LoginPage from "./pages/LoginPage"
 import RegisterPage from "./pages/RegisterPage"
-import { PlaylistsPage } from "./pages/PlaylistsPage";
+import { PlaylistsPage } from "./pages/PlaylistsPage"
 import SearchPage from "./pages/SearchPage"
 import "./App.css"
 
@@ -20,9 +19,9 @@ function AuthScreen() {
       <div className="auth">
         <aside className="auth__hero">
           <div className="brand">
-          <span className="brand__mark">
-            <NoteIcon size={22} />
-          </span>
+            <span className="brand__mark">
+              <NoteIcon size={22} />
+            </span>
             <span className="brand__name">SoundSpace</span>
           </div>
           <h1 className="auth__title">
@@ -64,6 +63,8 @@ function Shell() {
   if (!user) {
     return <AuthScreen />
   }
+
+  // Routes handle the authenticated pages, Player is handled inside Layout
   return (
       <BrowserRouter>
         <Routes>
@@ -73,7 +74,6 @@ function Shell() {
             <Route path="search" element={<SearchPage />} />
           </Route>
         </Routes>
-          {user && <Player />}
       </BrowserRouter>
   )
 }
@@ -81,9 +81,10 @@ function Shell() {
 export default function App() {
   return (
       <AuthProvider>
-        <PlayerProvider> {/* Wrap everything in the Provider */}
+        {/* PlayerProvider wraps the app to keep audio state alive across route changes */}
+        <PlayerProvider>
           <Shell />
         </PlayerProvider>
       </AuthProvider>
-  );
+  )
 }
