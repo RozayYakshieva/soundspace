@@ -12,7 +12,7 @@ export async function getPlaylists(): Promise<Playlist[]> {
         credentials: 'include',
     });
     if (!response.ok) {
-        throw new Error(`Не удалось загрузить плейлисты (${response.status})`);
+        throw new Error(`Failed to load playlists (${response.status})`);
     }
     return response.json();
 }
@@ -30,12 +30,12 @@ export async function createPlaylist(name: string): Promise<Playlist> {
         const msg =
             (typeof body?.name === 'string' && body.name) ||
             (typeof body?.message === 'string' && body.message) ||
-            'Некорректное название плейлиста';
+            'Invalid playlist name';
         throw new Error(msg);
     }
 
     if (!response.ok) {
-        throw new Error(`Не удалось создать плейлист (${response.status})`);
+        throw new Error(`Failed to create playlist (${response.status})`);
     }
     return response.json();
 }

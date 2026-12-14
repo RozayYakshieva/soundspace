@@ -10,6 +10,7 @@ import { UploadForm } from "../components/UploadForm";
 import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import { PlaylistsPage } from "./PlaylistsPage";
 import './PlaylistsPage.css';
+import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -28,6 +29,8 @@ export default function LibraryPage() {
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const [showUpload, setShowUpload] = useState(false);
+    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
+    const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
     const [refreshKey, setRefreshKey] = useState(0);
     const [notice, setNotice] = useState<Notice | null>(null);
     const [trackList, setTrackList] = useState<TrackListState>({ status: "loading" });
@@ -133,17 +136,32 @@ export default function LibraryPage() {
                     </p>
                 </section>
 
-                {/* ---- Upload (task #46) ---- */}
                 <div style={{ textAlign: "center", margin: "24px 0" }}>
-                    <button
-                        type="button"
-                        className="btn btn--primary"
-                        style={{ width: "auto", margin: "0 auto" }}
-                        onClick={() => setShowUpload((v) => !v)}
-                    >
-                        <UploadIcon size={18} />
-                        {showUpload ? "Hide upload form" : "Upload track"}
-                    </button>
+                    {notice && (
+                        <div style={{ maxWidth: 520, margin: "0 auto 16px" }}>
+                            <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
+                        </div>
+                    )}
+                    <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
+                        <button
+                            type="button"
+                            className="btn btn--primary"
+                            style={{ width: "auto" }}
+                            onClick={() => setShowUpload((v) => !v)}
+                        >
+                            <UploadIcon size={18} />
+                            {showUpload ? "Hide upload form" : "Upload track"}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn--primary"
+                            style={{ width: "auto" }}
+                            onClick={() => setShowPlaylistForm((v) => !v)}
+                        >
+                            <ListIcon size={18} />
+                            {showPlaylistForm ? "Hide playlist form" : "Create playlist"}
+                        </button>
+                    </div>
                 </div>
 
                 {showUpload && (
@@ -152,6 +170,21 @@ export default function LibraryPage() {
                             Add a new track
                         </h2>
                         <UploadForm key={refreshKey} onSuccess={handleUploadSuccess} />
+                    </div>
+                )}
+
+                {showPlaylistForm && (
+                    <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
+                        <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>
+                            Create a new playlist
+                        </h2>
+                        <CreatePlaylistForm
+                            onCreated={(newPlaylist) => {
+                                setShowPlaylistForm(false);
+                                setPlaylistRefreshKey((k) => k + 1);
+                            }}
+                            onCancel={() => setShowPlaylistForm(false)}
+                        />
                     </div>
                 )}
 
@@ -190,7 +223,7 @@ export default function LibraryPage() {
 
                 <section aria-labelledby="playlists-heading">
                     <h2 id="playlists-heading">Your playlists</h2>
-                    <PlaylistsPage />
+                    <PlaylistsPage key={playlistRefreshKey} />
                 </section>
 
                 <section className="tiles" aria-label="What SoundSpace offers">
