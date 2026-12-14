@@ -5,11 +5,16 @@ import com.soundspace.common.ForbiddenException;
 import com.soundspace.common.IClock;
 import com.soundspace.common.ICurrentUser;
 import com.soundspace.common.IIdGenerator;
+import com.soundspace.common.ImageValidator;
 import com.soundspace.common.NotFoundException;
 import com.soundspace.library.LibraryService;
 import com.soundspace.library.Track;
+import com.soundspace.storage.FileStorage;
+import com.soundspace.storage.StorageException;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 
+import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -35,7 +40,9 @@ class PlaylistServiceTest {
     private final ICurrentUser currentUser = mock(ICurrentUser.class);
     private final IIdGenerator ids = mock(IIdGenerator.class);
     private final IClock clock = mock(IClock.class);
-    private final PlaylistService service = new PlaylistService(repository, library, currentUser, ids, clock);
+    private final FileStorage storage = mock(FileStorage.class);
+    private final PlaylistService service = new PlaylistService(
+            repository, library, currentUser, ids, clock, new ImageValidator(), storage);
 
     @Test
     void savesAPlaylistWithGeneratedIdAndAuthenticatedOwner() {
@@ -177,6 +184,55 @@ class PlaylistServiceTest {
         assertThatThrownBy(() -> service.delete(ID)).isInstanceOf(NotFoundException.class);
 
         verify(repository, never()).delete(any(Playlist.class));
+    }
+
+    @Test
+    void rejectsAnotherUsersCoverUploadBeforeOpeningTheFile() {
+        var foreign = new Playlist(ID, UUID.randomUUID(), "Чужой плейлист", NOW);
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(foreign));
+
+        assertThatThrownBy(() -> service.setCover(ID, "cover.png", 8, () -> {
+            throw new AssertionError("Unexpected image read");
+        })).isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void keepsCurrentCoverWhenTheGeneratedFileKeyAlreadyExists() {
+        UUID coverId = UUID.randomUUID();
+        String key = "covers/playlists/" + ID + "/" + coverId + ".png";
+        var playlist = new Playlist(ID, OWNER, "Плейлист", NOW);
+        playlist.changeCoverKey(key);
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(ids.newId()).thenReturn(coverId);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(playlist));
+        when(storage.exists(key)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.setCover(ID, "cover.png", png.length, () -> new ByteArrayInputStream(png)))
+                .isInstanceOf(StorageException.class);
+
+        assertThat(playlist.coverKey()).isEqualTo(key);
+        verify(storage, never()).save(any(), any());
+        verify(storage, never()).delete(any());
+    }
+
+    @Test
+    void readsCoverBytesFromTheCurrentKey() {
+        String key = "covers/playlists/" + ID + "/cover.jpg";
+        var playlist = new Playlist(ID, OWNER, "Плейлист", NOW);
+        playlist.changeCoverKey(key);
+        byte[] content = {1, 2, 3};
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForCoverRead(ID)).thenReturn(Optional.of(playlist));
+        when(storage.read(key)).thenReturn(Optional.of(new ByteArrayResource(content)));
+
+        var cover = service.openCover(ID);
+
+        assertThat(cover.format().mimeType()).isEqualTo("image/jpeg");
+        assertThat(cover.content()).containsExactly(content);
     }
 
     @Test

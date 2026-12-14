@@ -67,6 +67,14 @@ class Playlist implements Persistable<UUID> {
         return name;
     }
 
+    String coverKey() {
+        return coverKey;
+    }
+
+    void changeCoverKey(String key) {
+        this.coverKey = key;
+    }
+
     boolean hasCover() {
         return coverKey != null;
     }

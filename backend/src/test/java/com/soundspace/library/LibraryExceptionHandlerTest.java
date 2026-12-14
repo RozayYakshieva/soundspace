@@ -1,6 +1,7 @@
 package com.soundspace.library;
 
 import com.soundspace.common.ApiErrors;
+import com.soundspace.common.InvalidImageException;
 import com.soundspace.storage.StorageException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,17 @@ class LibraryExceptionHandlerTest {
 
         assertEquals(413, response.getStatusCode().value());
         assertEquals("Размер изображения превышает 10 МБ", response.getBody().errors().get("image"));
+        assertNull(response.getBody().errors().get("audio"));
+    }
+
+    @Test
+    void springUploadLimitForPlaylistCoverMapsTo413WithImageMessage() {
+        ResponseEntity<ApiErrors> response = handler.tooLarge(
+                new MaxUploadSizeExceededException(52_428_800L),
+                new MockHttpServletRequest("PUT", "/api/v1/playlists/22222222-2222-2222-2222-222222222222/cover"));
+
+        assertEquals(413, response.getStatusCode().value());
+        assertEquals(InvalidImageException.INVALID_FORMAT_OR_SIZE, response.getBody().errors().get("image"));
         assertNull(response.getBody().errors().get("audio"));
     }
 

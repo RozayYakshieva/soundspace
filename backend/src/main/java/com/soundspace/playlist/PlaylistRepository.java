@@ -29,6 +29,10 @@ interface PlaylistRepository extends JpaRepository<Playlist, UUID> {
     @Query("select playlist from Playlist playlist where playlist.id = :playlistId")
     Optional<Playlist> findForUpdate(@Param("playlistId") UUID playlistId);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select playlist from Playlist playlist where playlist.id = :playlistId")
+    Optional<Playlist> findForCoverRead(@Param("playlistId") UUID playlistId);
+
     @NativeQuery("""
             SELECT count(*) AS "trackCount", coalesce(max(position), 0) AS "lastPosition",
                    coalesce(bool_or(track_id = :trackId), false) AS "alreadyAdded"
