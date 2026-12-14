@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +53,12 @@ class PlaylistController {
         }
         var track = playlists.addTrack(id, UUID.fromString(request.trackId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(TrackResponse.from(track));
+    }
+
+    @DeleteMapping("/{id}/tracks/{track_id}")
+    ResponseEntity<Void> removeTrack(@PathVariable UUID id, @PathVariable("track_id") UUID trackId) {
+        playlists.removeTrack(id, trackId);
+        return ResponseEntity.noContent().build();
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

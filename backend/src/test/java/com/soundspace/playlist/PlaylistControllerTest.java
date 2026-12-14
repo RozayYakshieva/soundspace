@@ -17,8 +17,10 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -127,6 +129,29 @@ class PlaylistControllerTest {
     @Test
     void rejectsMalformedPlaylistIdBeforeCallingTheService() throws Exception {
         mvc.perform(get(PATH + "/not-a-uuid/tracks")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(playlists);
+    }
+
+    @Test
+    void removesTrackUsingBothPathIdsAndReturnsNoContent() throws Exception {
+        UUID trackId = UUID.randomUUID();
+
+        mvc.perform(delete(PATH + "/{id}/tracks/{track_id}", ID, trackId))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(playlists).removeTrack(ID, trackId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rejectsMalformedRemovalPathIds(boolean invalidPlaylistId) throws Exception {
+        String playlistId = invalidPlaylistId ? "not-a-uuid" : ID.toString();
+        String trackId = invalidPlaylistId ? UUID.randomUUID().toString() : "not-a-uuid";
+
+        mvc.perform(delete(PATH + "/{id}/tracks/{track_id}", playlistId, trackId))
+                .andExpect(status().isBadRequest());
 
         verifyNoInteractions(playlists);
     }

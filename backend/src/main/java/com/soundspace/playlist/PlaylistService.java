@@ -74,6 +74,15 @@ class PlaylistService {
         return track;
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    void removeTrack(UUID playlistId, UUID trackId) {
+        UUID ownerId = currentUser.userId();
+        requireOwnedPlaylist(playlists.findForUpdate(playlistId), ownerId);
+        if (playlists.removeMembership(playlistId, trackId) == 0) {
+            throw new NotFoundException("track_id", "Трек не найден в плейлисте");
+        }
+    }
+
     private void requireOwnedPlaylist(Optional<Playlist> candidate, UUID ownerId) {
         Playlist playlist = candidate.orElseThrow(() -> new NotFoundException("playlist", "Плейлист не найден"));
         if (!playlist.ownerId().equals(ownerId)) {

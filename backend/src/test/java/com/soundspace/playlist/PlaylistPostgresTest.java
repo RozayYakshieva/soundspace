@@ -41,7 +41,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -335,7 +337,7 @@ class PlaylistPostgresTest {
         UUID playlistId = create(owner, "{\"name\":\"Concurrent duplicate\"}", "Concurrent duplicate", NOW);
         UUID trackId = insertTrack(owner, "Track");
 
-        var responses = addConcurrently(owner, playlistId, trackId, trackId);
+        var responses = writeConcurrently(owner, playlistId, addTrack(playlistId, trackId), addTrack(playlistId, trackId));
 
         assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
         var duplicate = responses.stream().filter(response -> response.getStatus() == 409).findFirst().orElseThrow();
@@ -352,7 +354,8 @@ class PlaylistPostgresTest {
         UUID firstTrack = insertTrack(owner, "First candidate");
         UUID secondTrack = insertTrack(owner, "Second candidate");
 
-        var responses = addConcurrently(owner, playlistId, firstTrack, secondTrack);
+        var responses = writeConcurrently(owner, playlistId,
+                addTrack(playlistId, firstTrack), addTrack(playlistId, secondTrack));
 
         assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
         boolean firstWon = responses.getFirst().getStatus() == 201;
@@ -395,17 +398,94 @@ class PlaylistPostgresTest {
         assertThat(storedMembership(playlistId)).isEmpty();
     }
 
-    private List<MockHttpServletResponse> addConcurrently(TestUser owner, UUID playlistId, UUID firstTrack,
-                                                          UUID secondTrack) throws Exception {
+    @Test
+    void removesOnlyThisMembershipAndPreservesSavedPositions() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Remove\"}", "Remove", NOW);
+        UUID otherPlaylistId = create(owner, "{\"name\":\"Other\"}", "Other", NOW);
+        UUID firstTrack = insertTrack(owner, "First");
+        UUID removedTrack = insertTrack(owner, "Remove");
+        UUID lastTrack = insertTrack(owner, "Last");
+        insertMembership(playlistId, firstTrack, 10);
+        insertMembership(playlistId, removedTrack, 20);
+        insertMembership(playlistId, lastTrack, 30);
+        insertMembership(otherPlaylistId, removedTrack, 1);
+
+        mvc.perform(removeTrack(playlistId, removedTrack).cookie(owner.cookie()))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(get(PATH + "/{id}/tracks", playlistId).cookie(owner.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(firstTrack.toString(), lastTrack.toString())));
+        mvc.perform(get("/api/v1/tracks").cookie(owner.cookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", hasItem(removedTrack.toString())));
+        assertThat(storedMembership(playlistId)).containsExactly(new Membership(firstTrack, 10), new Membership(lastTrack, 30));
+        assertThat(storedMembership(otherPlaylistId)).containsExactly(new Membership(removedTrack, 1));
+
+        mvc.perform(removeTrack(playlistId, removedTrack).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track_id").value("Трек не найден в плейлисте"));
+    }
+
+    @Test
+    void rejectedRemovalsLeaveExistingMembershipUntouched() throws Exception {
+        TestUser owner = registerAndLogin();
+        TestUser otherUser = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Private\"}", "Private", NOW);
+        UUID trackId = insertTrack(owner, "Track");
+        insertMembership(playlistId, trackId, 10);
+
+        mvc.perform(removeTrack(playlistId, trackId))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(removeTrack(playlistId, trackId).cookie(new Cookie(COOKIE_NAME, "unknown")))
+                .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
+        mvc.perform(removeTrack(playlistId, trackId).cookie(otherUser.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+        mvc.perform(removeTrack(UUID.randomUUID(), trackId).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+        mvc.perform(removeTrack(playlistId, UUID.randomUUID()).cookie(owner.cookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.track_id").value("Трек не найден в плейлисте"));
+        assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 10));
+    }
+
+    @Test
+    void addingAndRemovingTheSameTrackAreSerialized() throws Exception {
+        TestUser owner = registerAndLogin();
+        UUID playlistId = create(owner, "{\"name\":\"Concurrent changes\"}", "Concurrent changes", NOW);
+        UUID changedTrack = insertTrack(owner, "Changed");
+        UUID remainingTrack = insertTrack(owner, "Remaining");
+        insertMembership(playlistId, changedTrack, 10);
+        insertMembership(playlistId, remainingTrack, 20);
+
+        var responses = writeConcurrently(owner, playlistId,
+                removeTrack(playlistId, changedTrack), addTrack(playlistId, changedTrack));
+
+        assertThat(responses.getFirst().getStatus()).isEqualTo(204);
+        int addStatus = responses.getLast().getStatus();
+        assertThat(addStatus).isIn(201, 409);
+        var remaining = new Membership(remainingTrack, 20);
+        if (addStatus == 201) {
+            assertThat(storedMembership(playlistId)).containsExactly(remaining, new Membership(changedTrack, 21));
+        } else {
+            assertThat(storedMembership(playlistId)).containsExactly(remaining);
+        }
+    }
+
+    private List<MockHttpServletResponse> writeConcurrently(TestUser owner, UUID playlistId,
+                                                           MockHttpServletRequestBuilder firstRequest,
+                                                           MockHttpServletRequestBuilder secondRequest) throws Exception {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
              var connection = dataSource.getConnection();
              var statement = connection.prepareStatement("SELECT id FROM playlists WHERE id = ? FOR UPDATE")) {
             connection.setAutoCommit(false);
             statement.setObject(1, playlistId);
             statement.execute();
-            var first = executor.submit(() -> mvc.perform(addTrack(playlistId, firstTrack).cookie(owner.cookie()))
+            var first = executor.submit(() -> mvc.perform(firstRequest.cookie(owner.cookie()))
                     .andReturn().getResponse());
-            var second = executor.submit(() -> mvc.perform(addTrack(playlistId, secondTrack).cookie(owner.cookie()))
+            var second = executor.submit(() -> mvc.perform(secondRequest.cookie(owner.cookie()))
                     .andReturn().getResponse());
 
             awaitBlockedRequests(2);
@@ -443,6 +523,10 @@ class PlaylistPostgresTest {
                 """)
                 .param("owner", owner.id()).param("createdAt", OffsetDateTime.parse(NOW.toString()))
                 .param("count", count).param("playlist", playlistId).update();
+    }
+
+    private MockHttpServletRequestBuilder removeTrack(UUID playlistId, UUID trackId) {
+        return delete(PATH + "/{id}/tracks/{track_id}", playlistId, trackId).header(HttpHeaders.ORIGIN, ORIGIN);
     }
 
     private MockHttpServletRequestBuilder addTrack(UUID playlistId, UUID trackId) {

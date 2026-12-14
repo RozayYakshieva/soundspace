@@ -47,6 +47,10 @@ interface PlaylistRepository extends JpaRepository<Playlist, UUID> {
     int addMembership(@Param("playlistId") UUID playlistId, @Param("trackId") UUID trackId,
                       @Param("position") long position);
 
+    @Modifying
+    @NativeQuery("DELETE FROM playlist_tracks WHERE playlist_id = :playlistId AND track_id = :trackId")
+    int removeMembership(@Param("playlistId") UUID playlistId, @Param("trackId") UUID trackId);
+
     interface MembershipStatus {
         long getTrackCount();
 

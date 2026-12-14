@@ -122,6 +122,31 @@ class PlaylistServiceTest {
     }
 
     @Test
+    void doesNotRemoveMembershipFromAnotherUsersPlaylist() {
+        var otherOwnersPlaylist = new Playlist(ID, UUID.randomUUID(), "Чужой плейлист", NOW);
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(otherOwnersPlaylist));
+
+        assertThatThrownBy(() -> service.removeTrack(ID, UUID.randomUUID())).isInstanceOf(ForbiddenException.class);
+
+        verify(repository, never()).removeMembership(any(), any());
+        verifyNoInteractions(library);
+    }
+
+    @Test
+    void reportsMissingMembershipInOwnedPlaylist() {
+        UUID trackId = UUID.randomUUID();
+        when(currentUser.userId()).thenReturn(OWNER);
+        when(repository.findForUpdate(ID)).thenReturn(Optional.of(new Playlist(ID, OWNER, "Плейлист", NOW)));
+        when(repository.removeMembership(ID, trackId)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.removeTrack(ID, trackId))
+                .isInstanceOf(NotFoundException.class).hasMessage("Трек не найден в плейлисте");
+
+        verifyNoInteractions(library);
+    }
+
+    @Test
     void listsOnlyThroughTheOwnerScopedQuery() {
         var owned = new Playlist(ID, OWNER, "Дорога домой", NOW);
         when(currentUser.userId()).thenReturn(OWNER);
