@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ApiError, listTracks } from "../api";
+import type { Track } from "../api";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
+import { TrackCard } from "../components/TrackCard";
 import { UploadForm } from "../components/UploadForm";
 import { ListIcon, LogoutIcon, NoteIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import { PlaylistsPage } from "./PlaylistsPage";
@@ -15,13 +18,20 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
     minute: "2-digit",
 });
 
+type TrackListState =
+    | { status: "loading" }
+    | { status: "error" }
+    | { status: "ready"; tracks: Track[] };
+
 export default function LibraryPage() {
-    const { user, signOut } = useAuth();
+    const { user, signOut, expireSession } = useAuth();
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const [showUpload, setShowUpload] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const [notice, setNotice] = useState<Notice | null>(null);
+    const [trackList, setTrackList] = useState<TrackListState>({ status: "loading" });
+    const [trackRequest, setTrackRequest] = useState(0);
     const headingRef = useRef<HTMLHeadingElement>(null);
 
     useEffect(() => {
@@ -29,6 +39,20 @@ export default function LibraryPage() {
         const timer = window.setInterval(() => setNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        listTracks(controller.signal)
+            .then((tracks) => {
+                if (!controller.signal.aborted) setTrackList({ status: "ready", tracks });
+            })
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return;
+                if (error instanceof ApiError && error.status === 401) expireSession();
+                else setTrackList({ status: "error" });
+            });
+        return () => controller.abort();
+    }, [expireSession, trackRequest]);
 
     if (!user) return null;
 
@@ -45,8 +69,14 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
-        setRefreshKey((k) => k + 1); // future track-list component refetches on this
+        setRefreshKey((k) => k + 1);
+        setTrackRequest((r) => r + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
+    }
+
+    function retryTracks() {
+        setTrackList({ status: "loading" });
+        setTrackRequest((request) => request + 1);
     }
 
     return (
@@ -80,6 +110,8 @@ export default function LibraryPage() {
                     Welcome back, {displayName}!
                 </h1>
 
+                {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}
+
                 <section className="session" aria-label="Session status">
                     <div className="session__row">
                         <span className="session__dot" aria-hidden="true" />
@@ -103,11 +135,6 @@ export default function LibraryPage() {
 
                 {/* ---- Upload (task #46) ---- */}
                 <div style={{ textAlign: "center", margin: "24px 0" }}>
-                    {notice && (
-                        <div style={{ maxWidth: 520, margin: "0 auto 16px" }}>
-                            <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
-                        </div>
-                    )}
                     <button
                         type="button"
                         className="btn btn--primary"
@@ -128,19 +155,38 @@ export default function LibraryPage() {
                     </div>
                 )}
 
-                <section className="empty">
-                    <div className="empty__stage" aria-hidden="true">
-                        <div className="vinyl vinyl--small">
-                            <div className="vinyl__label">
-                                <NoteIcon size={20} />
+                {/* ---- Track list ---- */}
+                {trackList.status === "loading" && <p role="status">Loading your tracks…</p>}
+                {trackList.status === "error" && (
+                    <section>
+                        <p role="alert">Could not load your tracks.</p>
+                        <button type="button" className="btn btn--ghost" onClick={retryTracks}>Try again</button>
+                    </section>
+                )}
+                {trackList.status === "ready" && (trackList.tracks.length ? (
+                    <section aria-labelledby="tracks-heading">
+                        <h2 id="tracks-heading">Your tracks</h2>
+                        <ul className="track-list">
+                            {trackList.tracks.map((track) => (
+                                <TrackCard key={track.id} track={track} />
+                            ))}
+                        </ul>
+                    </section>
+                ) : (
+                    <section className="empty">
+                        <div className="empty__stage" aria-hidden="true">
+                            <div className="vinyl vinyl--small">
+                                <div className="vinyl__label">
+                                    <NoteIcon size={20} />
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <h2 className="empty__title">Your library is empty</h2>
-                    <p className="empty__text">
-                        Your tracks will live here. Upload music, build playlists and find anything in seconds.
-                    </p>
-                </section>
+                        <h2 className="empty__title">Your library is empty</h2>
+                        <p className="empty__text">
+                            Your tracks will live here. Upload music, build playlists and find anything in seconds.
+                        </p>
+                    </section>
+                ))}
 
                 <section aria-labelledby="playlists-heading">
                     <h2 id="playlists-heading">Your playlists</h2>
