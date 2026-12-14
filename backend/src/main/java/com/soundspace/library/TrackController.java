@@ -55,6 +55,28 @@ class TrackController {
         return TrackResponse.from(track);
     }
 
+    @PutMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    TrackResponse setCover(
+            @PathVariable UUID id,
+            @RequestParam(value = "image", required = false) MultipartFile image) throws IOException {
+        UUID owner = currentUser.userId();
+        String filename = image == null ? null : image.getOriginalFilename();
+        long size = image == null ? 0 : image.getSize();
+
+        try (InputStream in = image == null ? InputStream.nullInputStream() : image.getInputStream()) {
+            return TrackResponse.from(library.setCover(owner, id, filename, size, in));
+        }
+    }
+
+    // Обложки нет: 404, клиент показывает изображение-заглушку
+    @GetMapping("/{id}/cover")
+    ResponseEntity<Resource> cover(@PathVariable UUID id) {
+        TrackCover cover = library.openCover(currentUser.userId(), id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(cover.format().mimeType()))
+                .body(cover.resource());
+    }
+
     @GetMapping("/{id}/stream")
     ResponseEntity<Resource> stream(
             @PathVariable UUID id,
