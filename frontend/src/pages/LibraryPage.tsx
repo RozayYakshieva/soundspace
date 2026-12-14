@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
 import { listTracks, type Track } from "../api";
+import { usePlayer } from "../PlayerContext"; // Import the hook
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
-import { Player } from "../components/Player";
 import { UploadForm } from "../components/UploadForm";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import { PlaylistsPage } from "./PlaylistsPage";
@@ -18,13 +18,17 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
 });
 
 function formatDuration(seconds: number): string {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
+    if (!Number.isFinite(seconds)) return "0:00";
+    const totalSeconds = Math.floor(seconds);
+    const m = Math.floor(totalSeconds / 60);
+    const s = totalSeconds % 60;
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
+    const { playTrack, currentTrack } = usePlayer(); // Get global player methods
+
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const [showUpload, setShowUpload] = useState(false);
@@ -34,10 +38,6 @@ export default function LibraryPage() {
 
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
-
-    // CHANGED: Track index instead of object
-    const [currentTrackIndex, setCurrentTrackIndex] = useState<number | null>(null);
-    const [isPlaying, setIsPlaying] = useState(false);
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -86,44 +86,6 @@ export default function LibraryPage() {
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
 
-    // Derive current track from index
-    const currentTrack = currentTrackIndex !== null ? tracks[currentTrackIndex] : null;
-
-    function handlePlayTrack(track: Track) {
-        const index = tracks.findIndex(t => t.id === track.id);
-        if (index !== -1) {
-            if (currentTrackIndex === index) {
-                setIsPlaying(!isPlaying); // Toggle if same track
-            } else {
-                setCurrentTrackIndex(index); // Load new track
-                setIsPlaying(true);
-            }
-        }
-    }
-
-    // NEW: Handle Next Track
-    function handleNext() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex < tracks.length - 1) {
-            setCurrentTrackIndex(currentTrackIndex + 1);
-            setIsPlaying(true); // Auto-play the next one
-        } else {
-            setIsPlaying(false); // End of list
-        }
-    }
-
-    // NEW: Handle Previous Track
-    function handlePrev() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex > 0) {
-            setCurrentTrackIndex(currentTrackIndex - 1);
-            setIsPlaying(true);
-        } else {
-            // If at the start, just restart current track
-            setIsPlaying(true);
-        }
-    }
-
     return (
         <div className="lib">
             <header className="lib-header">
@@ -146,6 +108,7 @@ export default function LibraryPage() {
                 </div>
             </header>
 
+            {/* Use global currentTrack to adjust padding so content isn't hidden behind the player */}
             <main className="lib-main" style={{ paddingBottom: currentTrack ? "100px" : "56px" }}>
                 <h1 className="lib-greeting" tabIndex={-1} ref={headingRef}>Welcome back, {displayName}!</h1>
 
@@ -192,19 +155,30 @@ export default function LibraryPage() {
                         </section>
                     ) : (
                         <ul className="track-list">
-                            {tracks.map((track, index) => {
-                                const isThisPlaying = currentTrackIndex === index && isPlaying;
+                            {tracks.map((track) => {
+                                // We don't need to check local isPlaying anymore, the global player handles it.
+                                // But we can still show a pause icon if it's the currently playing track.
+                                const isThisPlaying = currentTrack?.id === track.id;
                                 return (
                                     <li key={track.id} className="track-card">
-                                        <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => handlePlayTrack(track)} aria-label={isThisPlaying ? "Pause" : "Play"}>
+                                        <button
+                                            className="player__btn"
+                                            style={{ width: "36px", height: "36px" }}
+                                            onClick={() => playTrack(track, tracks)} // Pass track and the full list!
+                                            aria-label="Play"
+                                        >
                                             {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
                                         </button>
                                         <div style={{ minWidth: 0 }}>
                                             <div style={{ fontWeight: 600, fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{track.title}</div>
                                             <div style={{ color: "var(--muted)", fontSize: "13px" }}>{track.author}</div>
                                         </div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>{formatDuration(track.duration_seconds)}</div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px" }}><PlayIcon size={14} /> {track.play_count}</div>
+                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>
+                                            {formatDuration(track.duration_seconds)}
+                                        </div>
+                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}>
+                                            <PlayIcon size={14} /> {track.play_count}
+                                        </div>
                                     </li>
                                 );
                             })}
@@ -224,17 +198,7 @@ export default function LibraryPage() {
                 </section>
             </main>
 
-            {currentTrack && (
-                <Player
-                    track={currentTrack}
-                    isPlaying={isPlaying}
-                    onTogglePlay={() => setIsPlaying(!isPlaying)}
-                    onNext={handleNext}
-                    onPrev={handlePrev}
-                    hasNext={currentTrackIndex !== null && currentTrackIndex < tracks.length - 1}
-                    hasPrev={currentTrackIndex !== null && currentTrackIndex > 0}
-                />
-            )}
+            {/* REMOVED: The <Player /> component is now rendered globally in App.tsx */}
         </div>
     );
 }

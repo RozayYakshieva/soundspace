@@ -1,5 +1,7 @@
 import { AuthProvider } from "./AuthProvider";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./auth-context"; // <-- Fix: useAuth comes from here
+import { PlayerProvider } from "./PlayerContext";
+import { Player } from "./components/Player";
 import { Equalizer } from "./components/Equalizer";
 import { NoticeBanner } from "./components/NoticeBanner";
 import { ListIcon, NoteIcon, PlayIcon, SearchIcon, UploadIcon } from "./icons";
@@ -36,18 +38,10 @@ function AuthScreen() {
             <Equalizer bars={28} className="auth__eq" />
           </div>
           <ul className="auth__features">
-            <li>
-              <UploadIcon size={18} /> Upload and store tracks
-            </li>
-            <li>
-              <ListIcon size={18} /> Playlists for every mood
-            </li>
-            <li>
-              <SearchIcon size={18} /> Search by title and artist
-            </li>
-            <li>
-              <PlayIcon size={18} /> A player right in your browser
-            </li>
+            <li><UploadIcon size={18} /> Upload and store tracks</li>
+            <li><ListIcon size={18} /> Playlists for every mood</li>
+            <li><SearchIcon size={18} /> Search by title and artist</li>
+            <li><PlayIcon size={18} /> A player right in your browser</li>
           </ul>
         </aside>
         <main className="auth__panel">
@@ -61,36 +55,23 @@ function AuthScreen() {
   );
 }
 
-// function Shell() {
-//   const { user, checkingSession, sessionError, retrySession } = useAuth();
-//
-//   if (checkingSession || sessionError) {
-//     return (
-//         <main className="lib-main" aria-busy={checkingSession}>
-//           {checkingSession ? (
-//               <p role="status">Checking your session…</p>
-//           ) : (
-//               <>
-//                 <p role="alert">{sessionError}</p>
-//                 <button type="button" className="btn btn--ghost" onClick={retrySession}>Try again</button>
-//               </>
-//           )}
-//         </main>
-//     );
-//   }
-//
-//   return user ? <LibraryPage key={user.id} user={user} /> : <AuthScreen />;
-// }
-
 function Shell() {
   const { user } = useAuth();
-  return user ? <LibraryPage /> : <AuthScreen />;
+  return (
+      <>
+        {user ? <LibraryPage /> : <AuthScreen />}
+        {/* Render Player globally for logged-in users */}
+        {user && <Player />}
+      </>
+  );
 }
 
 export default function App() {
   return (
       <AuthProvider>
-        <Shell />
+        <PlayerProvider> {/* Wrap everything in the Provider */}
+          <Shell />
+        </PlayerProvider>
       </AuthProvider>
   );
 }
