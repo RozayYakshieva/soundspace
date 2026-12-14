@@ -9,6 +9,7 @@ import { UploadForm } from "../components/UploadForm";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import { PlaylistsPage } from "./PlaylistsPage";
 import './PlaylistsPage.css';
+import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -35,9 +36,12 @@ export default function LibraryPage() {
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
 
-    // CHANGED: Track index instead of object
     const [currentTrackIndex, setCurrentTrackIndex] = useState<number | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
+
+    // NEW: state for the playlist creation form
+    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
+    const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -86,40 +90,36 @@ export default function LibraryPage() {
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
 
-    // Derive current track from index
     const currentTrack = currentTrackIndex !== null ? tracks[currentTrackIndex] : null;
 
     function handlePlayTrack(track: Track) {
         const index = tracks.findIndex(t => t.id === track.id);
         if (index !== -1) {
             if (currentTrackIndex === index) {
-                setIsPlaying(!isPlaying); // Toggle if same track
+                setIsPlaying(!isPlaying);
             } else {
-                setCurrentTrackIndex(index); // Load new track
+                setCurrentTrackIndex(index);
                 setIsPlaying(true);
             }
         }
     }
 
-    // NEW: Handle Next Track
     function handleNext() {
         if (currentTrackIndex === null) return;
         if (currentTrackIndex < tracks.length - 1) {
             setCurrentTrackIndex(currentTrackIndex + 1);
-            setIsPlaying(true); // Auto-play the next one
+            setIsPlaying(true);
         } else {
-            setIsPlaying(false); // End of list
+            setIsPlaying(false);
         }
     }
 
-    // NEW: Handle Previous Track
     function handlePrev() {
         if (currentTrackIndex === null) return;
         if (currentTrackIndex > 0) {
             setCurrentTrackIndex(currentTrackIndex - 1);
             setIsPlaying(true);
         } else {
-            // If at the start, just restart current track
             setIsPlaying(true);
         }
     }
@@ -163,15 +163,33 @@ export default function LibraryPage() {
 
                 <div style={{ textAlign: "center", margin: "24px 0" }}>
                     {notice && <div style={{ maxWidth: 520, margin: "0 auto 16px" }}><NoticeBanner notice={notice} onDismiss={() => setNotice(null)} /></div>}
-                    <button type="button" className="btn btn--primary" style={{ width: "auto", margin: "0 auto" }} onClick={() => setShowUpload((v) => !v)}>
-                        <UploadIcon size={18} />{showUpload ? "Hide upload form" : "Upload track"}
-                    </button>
+                    <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
+                        <button type="button" className="btn btn--primary" style={{ width: "auto" }} onClick={() => setShowUpload((v) => !v)}>
+                            <UploadIcon size={18} />{showUpload ? "Hide upload form" : "Upload track"}
+                        </button>
+                        <button type="button" className="btn btn--primary" style={{ width: "auto" }} onClick={() => setShowPlaylistForm((v) => !v)}>
+                            <ListIcon size={18} />{showPlaylistForm ? "Hide playlist form" : "Create playlist"}
+                        </button>
+                    </div>
                 </div>
 
                 {showUpload && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Add a new track</h2>
                         <UploadForm key={refreshKey} onSuccess={handleUploadSuccess} />
+                    </div>
+                )}
+
+                {showPlaylistForm && (
+                    <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
+                        <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Create a new playlist</h2>
+                        <CreatePlaylistForm
+                            onCreated={() => {
+                                setShowPlaylistForm(false);
+                                setPlaylistRefreshKey((k) => k + 1);
+                            }}
+                            onCancel={() => setShowPlaylistForm(false)}
+                        />
                     </div>
                 )}
 
@@ -214,7 +232,7 @@ export default function LibraryPage() {
 
                 <section aria-labelledby="playlists-heading" style={{ marginTop: "40px" }}>
                     <h2 id="playlists-heading" style={{ fontSize: "20px", fontWeight: 700, marginBottom: "16px" }}>Your playlists</h2>
-                    <PlaylistsPage />
+                    <PlaylistsPage key={playlistRefreshKey} />
                 </section>
 
                 <section className="tiles" aria-label="What SoundSpace offers" style={{ marginTop: "40px" }}>
