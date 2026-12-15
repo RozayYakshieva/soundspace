@@ -99,6 +99,7 @@ export interface Track {
     genre: string | null;
     duration_seconds: number;
     play_count: number;
+    cover_available: boolean;
 }
 
 function isTrack(value: unknown): value is Track {
@@ -106,7 +107,8 @@ function isTrack(value: unknown): value is Track {
         && typeof value.title === "string" && typeof value.author === "string"
         && (value.genre === null || typeof value.genre === "string")
         && typeof value.duration_seconds === "number" && Number.isFinite(value.duration_seconds)
-        && typeof value.play_count === "number" && Number.isSafeInteger(value.play_count);
+        && typeof value.play_count === "number" && Number.isSafeInteger(value.play_count)
+        && typeof value.cover_available === "boolean";
 }
 
 export async function listTracks(signal: AbortSignal): Promise<Track[]> {
@@ -150,4 +152,41 @@ export async function uploadTrack(file: File, title: string, author: string): Pr
     }
 
     throw new ApiError(response.status, mappedErrors);
+}
+
+// ---------- Cover upload (issue #14, API from #49) ----------
+
+export function trackCoverUrl(trackId: string, version: number | string = 0): string {
+    const base = `/api/v1/tracks/${trackId}/cover`;
+    return version ? `${base}?v=${version}` : base;
+}
+
+export async function uploadTrackCover(trackId: string, file: File): Promise<Track> {
+    const formData = new FormData();
+    formData.append("image", file);
+
+    let response: Response;
+    try {
+        response = await fetch(trackCoverUrl(trackId), {
+            method: "PUT",
+            credentials: "same-origin",
+            body: formData,
+        });
+    } catch {
+        throw new ApiError(0, { network: NETWORK_ERROR });
+    }
+
+    if (response.ok) {
+        const body = await readJson(response);
+        if (!isTrack(body)) throw invalidResponse(response);
+        return body;
+    }
+
+    const body = await readJson(response);
+    const errors = isObject(body) && isObject(body.errors)
+        ? Object.fromEntries(
+            Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+        )
+        : {};
+    throw new ApiError(response.status, errors);
 }

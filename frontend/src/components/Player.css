@@ -1,111 +1,36 @@
-/* ============================================================
-   Global player — self-contained. Imported by Player.tsx.
-   Uses the design tokens from index.css (--surface, --violet,
-   --grad-primary, ...) and the rise/eq keyframes defined there.
-   ============================================================ */
-
-.player-bar {
+.player {
     position: fixed;
+    bottom: 0;
     left: 0;
     right: 0;
-    bottom: 0;
-    z-index: 200;
-    padding: 10px 24px calc(10px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.5);
-    animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    padding: 12px 20px;
+    z-index: 100;
+    animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.player-bar__inner {
-    max-width: 1280px;
+.player__controls {
+    max-width: 1120px;
     margin: 0 auto;
-    display: grid;
-    grid-template-columns: minmax(240px, 1fr) minmax(300px, 2fr) minmax(140px, 1fr);
-    align-items: center;
-    gap: 28px;
-}
-
-/* ---------- left: now playing ---------- */
-.player-bar__track {
     display: flex;
     align-items: center;
-    gap: 14px;
-    min-width: 0;
+    gap: 16px;
 }
 
-.player-bar__cover {
-    position: relative;
-    width: 54px;
-    height: 54px;
-    flex-shrink: 0;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    color: var(--on-primary);
-    background: var(--grad-primary);
-    box-shadow: 0 6px 18px rgba(109, 40, 217, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    overflow: hidden;
-}
-.player-bar__cover::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.4), transparent 60%);
-}
-.player-bar__cover > svg {
-    position: relative;
-    opacity: 0.9;
-}
-
-.player-bar__eq i {
-    width: 3px;
-    height: 100%;
-    border-radius: 2px;
-    background: var(--on-primary);
-    transform-origin: bottom;
-    animation: eq 0.7s ease-in-out infinite alternate;
-}
-.player-bar__eq i:nth-child(2) { animation-delay: 0.22s; }
-.player-bar__eq i:nth-child(3) { animation-delay: 0.44s; }
-
-.player-bar__meta { min-width: 0; }
-.player-bar__title {
-    font-size: 14px;
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.player-bar__author {
-    font-size: 12px;
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* ---------- center: transport + progress ---------- */
-.player-bar__center {
+.player__nav {
     display: flex;
-    flex-direction: column;
     align-items: center;
     gap: 8px;
-    min-width: 0;
-}
-.player-bar__buttons {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+    margin-right: 16px;
 }
 
-.player-bar__nav-btn {
+.player__nav-btn {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     border: none;
     background: transparent;
@@ -113,56 +38,104 @@
     cursor: pointer;
     transition: color 0.15s, background 0.15s, transform 0.1s;
 }
-.player-bar__nav-btn:hover:not(:disabled) {
+
+.player__nav-btn:hover:not(:disabled) {
     color: var(--text);
     background: var(--surface-2);
 }
-.player-bar__nav-btn:active:not(:disabled) { transform: scale(0.94); }
-.player-bar__nav-btn:disabled { opacity: 0.3; cursor: default; }
 
-.player-bar__play {
+.player__nav-btn:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+.player__nav-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.player__btn {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: none;
     background: var(--grad-primary);
     color: var(--on-primary);
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(147, 51, 234, 0.45);
-    transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+    transition: transform 0.15s, filter 0.15s;
+    flex-shrink: 0;
 }
-.player-bar__play:hover {
-    transform: scale(1.07);
-    filter: brightness(1.12);
-    box-shadow: 0 6px 24px rgba(192, 38, 211, 0.55);
-}
-.player-bar__play:active { transform: scale(0.96); }
 
-.player-bar__progress {
+.player__btn:hover {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+}
+
+.player__btn:active {
+    transform: scale(0.95);
+}
+
+.player__info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.player__cover {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.player__meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.player__title {
+    font-weight: 700;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.player__author {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.player__progress {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 100%;
-    max-width: 560px;
+    flex: 1;
+    max-width: 400px;
+    margin-left: auto;
 }
-.player-bar__time {
-    font-size: 11px;
-    color: var(--faint);
+
+.player__time {
+    font-size: 12px;
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
-    min-width: 34px;
+    min-width: 36px;
     text-align: center;
 }
 
-.player-bar__slider {
+.player__slider {
     flex: 1;
-    height: 5px;
+    height: 6px;
     -webkit-appearance: none;
     appearance: none;
-    border-radius: 99px;
-    outline: none;
-    cursor: pointer;
     background: linear-gradient(
             to right,
             var(--violet) 0%,
@@ -170,68 +143,89 @@
             var(--line) var(--progress, 0%),
             var(--line) 100%
     );
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
     transition: height 0.15s ease;
 }
-.player-bar__slider:hover { height: 7px; }
 
-.player-bar__slider::-webkit-slider-thumb {
+.player__slider:hover {
+    height: 8px;
+}
+
+.player__slider::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--on-primary);
-    border: 2px solid var(--violet-bright);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    border: 2px solid var(--violet);
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     opacity: 0;
     transition: opacity 0.15s, transform 0.1s;
 }
-.player-bar__slider:hover::-webkit-slider-thumb { opacity: 1; }
-.player-bar__slider::-webkit-slider-thumb:hover { transform: scale(1.25); }
 
-.player-bar__slider::-moz-range-thumb {
-    width: 13px;
-    height: 13px;
+.player__slider:hover::-webkit-slider-thumb {
+    opacity: 1;
+}
+
+.player__slider::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+.player__slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--on-primary);
-    border: 2px solid var(--violet-bright);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    border: 2px solid var(--violet);
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     opacity: 0;
     transition: opacity 0.15s, transform 0.1s;
 }
-.player-bar__slider:hover::-moz-range-thumb { opacity: 1; }
-.player-bar__slider::-moz-range-thumb:hover { transform: scale(1.25); }
 
-/* ---------- right: volume ---------- */
-.player-bar__volume {
+.player__slider:hover::-moz-range-thumb {
+    opacity: 1;
+}
+
+.player__slider::-moz-range-thumb:hover {
+    transform: scale(1.2);
+}
+
+.player__volume {
     display: flex;
-    justify-content: flex-end;
     align-items: center;
     gap: 8px;
+    margin-left: 16px;
+    width: 110px;
 }
-.player-bar__slider--volume {
-    max-width: 96px;
-    flex: 0 1 96px;
+
+.player__slider--volume {
     height: 4px;
 }
-.player-bar__slider--volume::-webkit-slider-thumb { width: 11px; height: 11px; }
-.player-bar__slider--volume::-moz-range-thumb { width: 11px; height: 11px; }
 
-/* keep page content clear of the fixed bar (scoped so it
-   wins over App.css regardless of import order) */
-.app-layout .app-content { padding-bottom: 118px; }
-
-/* ---------- responsive ---------- */
-@media (max-width: 900px) {
-    .player-bar__inner {
-        grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr);
-        gap: 16px;
-    }
-    .player-bar__volume { display: none; }
+.player__slider--volume::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
 }
-@media (max-width: 560px) {
-    .player-bar { padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); }
-    .player-bar__cover { width: 44px; height: 44px; border-radius: 10px; }
-    .player-bar__eq { bottom: 5px; }
-    .player-bar__time { min-width: 28px; font-size: 10px; }
+
+.player__slider--volume::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+}
+
+@media (max-width: 640px) {
+    .player__volume {
+        display: none;
+    }
+    .player__progress {
+        max-width: 100%;
+    }
+    .player__cover {
+        width: 36px;
+        height: 36px;
+    }
 }

@@ -821,6 +821,7 @@
   height: 6px;
   -webkit-appearance: none;
   appearance: none;
+  /* Dynamic gradient: filled part is violet, unfilled part is the border color */
   background: linear-gradient(
           to right,
           var(--violet) 0%,
@@ -917,7 +918,7 @@
   width: 110px;
 }
 .player__slider--volume {
-  height: 4px;
+  height: 4px; /* Slightly thinner than the seek bar */
 }
 .player__slider--volume::-webkit-slider-thumb {
   width: 12px;
@@ -1360,3 +1361,60 @@
   background: var(--surface-2, #282833);
   color: var(--muted, #aba9be);
 }
+
+/* ---------- track cover (issue #14) ---------- */
+.track-cover {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.track-cover__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.track-cover__placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--violet) 14%, var(--surface-2));
+  color: var(--violet-bright);
+}
+.track-card--row {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+}
+.track-cover-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.track-cover-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--violet);
+}
+.track-cover-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.track-cover-error {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--rose);
+}
+

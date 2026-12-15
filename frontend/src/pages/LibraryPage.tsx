@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
-import { listTracks, type Track } from "../api";
+import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
+import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
+import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
+import { PlaylistList } from "../components/PlaylistList";
 import { UploadForm } from "../components/UploadForm";
+import { TrackCover } from "../components/TrackCover";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
-import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
-import { PlaylistsPage } from "./PlaylistsPage";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
@@ -21,6 +23,17 @@ function formatDuration(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Map backend Russian cover errors to English UI text.
+function coverErrorText(err: unknown): string {
+    if (err instanceof ApiError) {
+        const raw = err.errors.image || err.errors.cover || err.message || "";
+        if (raw.includes("Неподдерживаемый формат")) return "Unsupported image format. Use JPG or PNG.";
+        if (raw.includes("превышает") || raw.includes("10")) return "Image size exceeds 10 MB.";
+        if (raw) return raw;
+    }
+    return "Cover upload failed. Please try again.";
+}
+
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
     const { playTrack, currentTrack, isPlaying } = usePlayer();
@@ -28,14 +41,44 @@ export default function LibraryPage() {
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const [showUpload, setShowUpload] = useState(false);
+    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const [notice, setNotice] = useState<Notice | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
+
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
+    const [playlists, setPlaylists] = useState<Playlist[]>([]);
+    const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(true);
 
-    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
-    const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
+    // Cover upload state
+    const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+    const [coverErrors, setCoverErrors] = useState<Record<string, string>>({});
+    const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
+    const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+    // Loaders: the FIRST statement is an await, so no setState runs synchronously
+    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
+    async function loadTracks() {
+        try {
+            const data = await listTracks(new AbortController().signal);
+            setTracks(data);
+        } catch (err) {
+            console.error("Failed to load tracks:", err);
+        } finally {
+            setIsLoadingTracks(false);
+        }
+    }
+
+    async function loadPlaylists() {
+        try {
+            setPlaylists(await getPlaylists());
+        } catch (err) {
+            console.error("Failed to load playlists:", err);
+        } finally {
+            setIsLoadingPlaylists(false);
+        }
+    }
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -43,33 +86,53 @@ export default function LibraryPage() {
         return () => window.clearInterval(timer);
     }, []);
 
-    useEffect(() => {
-        const controller = new AbortController();
-        let mounted = true;
-        setIsLoadingTracks(true);
-        listTracks(controller.signal)
-            .then((data) => { if (mounted) { setTracks(data); setIsLoadingTracks(false); } })
-            .catch((err) => { if (mounted) { console.error("Failed to load tracks:", err); setIsLoadingTracks(false); } });
-        return () => { mounted = false; controller.abort(); };
-    }, [refreshKey]);
+    useEffect(() => { loadTracks(); }, [refreshKey]);
+    useEffect(() => { loadPlaylists(); }, []);
 
     if (!user) return null;
-
     const displayName = user.name ?? user.email.split("@")[0];
     const expiresAt = user.issuedAt + SESSION_LIFETIME_MS;
-    const remaining = Math.max(0, expiresAt - now);
-    const fraction = Math.max(0, Math.min(1, remaining / SESSION_LIFETIME_MS));
+    const fraction = Math.max(0, Math.min(1, Math.max(0, expiresAt - now) / SESSION_LIFETIME_MS));
 
-    async function handleLogout() {
-        if (pending) return;
-        setPending(true);
-        await signOut();
-    }
+    async function handleLogout() { if (pending) return; setPending(true); await signOut(); }
 
     function handleUploadSuccess() {
         setShowUpload(false);
+        setIsLoadingTracks(true);          // event handler -> allowed to setState
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
+    }
+
+    function handlePlaylistCreated(newPlaylist: Playlist) {
+        setPlaylists((prev) => [newPlaylist, ...prev]);
+        setShowPlaylistForm(false);
+        setNotice({ kind: "success", text: "Playlist created!" });
+    }
+
+    // Called by PlaylistList after a track is added/removed inside a playlist.
+    function handlePlaylistsChanged() {
+        setIsLoadingPlaylists(true);       // event handler -> allowed
+        loadPlaylists();
+    }
+
+    async function handleCoverChange(track: Track, file: File | null) {
+        if (!file) return;
+        setCoverBusyId(track.id);
+        setCoverErrors((prev) => ({ ...prev, [track.id]: "" }));
+        try {
+            const updated = await uploadTrackCover(track.id, file);
+            setTracks((prev) => prev.map((t) =>
+                t.id === track.id ? { ...t, cover_available: updated.cover_available } : t,
+            ));
+            setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
+            setNotice({ kind: "success", text: "Cover updated!" });
+        } catch (err) {
+            setCoverErrors((prev) => ({ ...prev, [track.id]: coverErrorText(err) }));
+        } finally {
+            setCoverBusyId(null);
+            const input = coverInputRefs.current[track.id];
+            if (input) input.value = "";
+        }
     }
 
     return (
@@ -102,18 +165,13 @@ export default function LibraryPage() {
                         </button>
                     </div>
                 </div>
+
                 {showUpload && <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}><h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Add a new track</h2><UploadForm key={refreshKey} onSuccess={handleUploadSuccess} /></div>}
 
                 {showPlaylistForm && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Create a new playlist</h2>
-                        <CreatePlaylistForm
-                            onCreated={() => {
-                                setShowPlaylistForm(false);
-                                setPlaylistRefreshKey((k) => k + 1);
-                            }}
-                            onCancel={() => setShowPlaylistForm(false)}
-                        />
+                        <CreatePlaylistForm onCreated={handlePlaylistCreated} />
                     </div>
                 )}
 
@@ -128,7 +186,12 @@ export default function LibraryPage() {
                             {tracks.map((track) => {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
-                                    <li key={track.id} className="track-card">
+                                    <li key={track.id} className="track-card track-card--row">
+                                        <TrackCover
+                                            trackId={track.id}
+                                            coverAvailable={track.cover_available}
+                                            version={coverVersions[track.id] ?? 0}
+                                        />
                                         <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
                                             {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
                                         </button>
@@ -138,6 +201,26 @@ export default function LibraryPage() {
                                         </div>
                                         <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
                                         <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
+                                        <button
+                                            type="button"
+                                            className="track-cover-btn"
+                                            disabled={coverBusyId === track.id}
+                                            aria-busy={coverBusyId === track.id}
+                                            title="Upload cover"
+                                            onClick={() => coverInputRefs.current[track.id]?.click()}
+                                        >
+                                            <UploadIcon size={16} />
+                                        </button>
+                                        <input
+                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                            type="file"
+                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                            style={{ display: "none" }}
+                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                        />
+                                        {coverErrors[track.id] && (
+                                            <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
+                                        )}
                                     </li>
                                 );
                             })}
@@ -147,7 +230,11 @@ export default function LibraryPage() {
 
                 <section aria-labelledby="playlists-heading" style={{ marginTop: "40px" }}>
                     <h2 id="playlists-heading" style={{ fontSize: "20px", fontWeight: 700, marginBottom: "16px" }}>Your playlists</h2>
-                    <PlaylistsPage key={playlistRefreshKey} />
+                    {isLoadingPlaylists ? (
+                        <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
+                    ) : (
+                        <PlaylistList playlists={playlists} onChanged={handlePlaylistsChanged} />
+                    )}
                 </section>
 
                 <section className="tiles" aria-label="What SoundSpace offers" style={{ marginTop: "40px" }}>
