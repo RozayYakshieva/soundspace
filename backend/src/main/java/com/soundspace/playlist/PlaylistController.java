@@ -2,6 +2,8 @@ package com.soundspace.playlist;
 
 import com.soundspace.common.ApiErrors;
 import com.soundspace.library.TrackResponse;
+import com.soundspace.logging.OperationLogContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.http.HttpStatus;
@@ -35,11 +37,14 @@ class PlaylistController {
     }
 
     @PostMapping
-    ResponseEntity<?> create(@Valid @RequestBody(required = false) CreatePlaylistRequest request) {
+    ResponseEntity<?> create(@Valid @RequestBody(required = false) CreatePlaylistRequest request,
+                             HttpServletRequest servletRequest) {
         if (request == null) {
             return invalidField("name", CreatePlaylistRequest.NAME_REQUIRED);
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(PlaylistResponse.from(playlists.create(request.name())));
+        var playlist = playlists.create(request.name());
+        OperationLogContext.identifyObject(servletRequest, playlist.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(PlaylistResponse.from(playlist));
     }
 
     @GetMapping

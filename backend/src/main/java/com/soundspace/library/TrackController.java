@@ -2,6 +2,8 @@ package com.soundspace.library;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.soundspace.common.ICurrentUser;
+import com.soundspace.logging.OperationLogContext;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
@@ -33,13 +35,15 @@ class TrackController {
     ResponseEntity<TrackResponse> upload(
             @RequestParam(value = "audio", required = false) MultipartFile audio,
             @RequestParam(value = "title", required = false) String title,
-            @RequestParam(value = "author", required = false) String author) throws IOException {
+            @RequestParam(value = "author", required = false) String author,
+            HttpServletRequest request) throws IOException {
         UUID owner = currentUser.userId();
         String filename = audio == null ? null : audio.getOriginalFilename();
         long size = audio == null ? 0 : audio.getSize();
 
         try (InputStream in = audio == null ? InputStream.nullInputStream() : audio.getInputStream()) {
             Track track = library.upload(owner, title, author, filename, size, in);
+            OperationLogContext.identifyObject(request, track.getId());
             return ResponseEntity.status(201).body(TrackResponse.from(track));
         }
     }

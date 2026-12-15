@@ -1,6 +1,8 @@
 
 package com.soundspace.auth;
 
+import com.soundspace.logging.OperationLogContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -30,12 +32,14 @@ class RegistrationController {
     }
 
     @PostMapping("/api/v1/auth/register")
-    ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest request) {
+    ResponseEntity<?> register(@Valid @RequestBody RegistrationRequest request, HttpServletRequest servletRequest) {
         var userId = registration.register(request.email(), request.name(), request.password());
         if (userId.isEmpty()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(new RegistrationErrors(Map.of("email", "Адрес уже зарегистрирован")));
         }
+        OperationLogContext.identifyUser(servletRequest, userId.get());
+        OperationLogContext.identifyObject(servletRequest, userId.get());
         return ResponseEntity.status(HttpStatus.CREATED).body(new RegisteredUser(userId.get()));
     }
 

@@ -42,7 +42,7 @@ public class LibraryExceptionHandler {
 
     @ExceptionHandler(StorageException.class)
     ResponseEntity<ApiErrors> storage(StorageException e) {
-        log.error("Ошибка файлового хранилища", e);
+        log.error("Ошибка файлового хранилища");
         return ResponseEntity.status(500).body(ApiErrors.of("server", "Внутренняя ошибка сервера"));
     }
 }

@@ -6,6 +6,9 @@ interface Props {
     onUploaded: () => void;
 }
 
+const VALID_TYPES = ['image/jpeg', 'image/png'];
+const MAX_SIZE = 10 * 1024 * 1024;
+
 export function PlaylistCoverUpload({ playlistId, onUploaded }: Props) {
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -17,15 +20,8 @@ export function PlaylistCoverUpload({ playlistId, onUploaded }: Props) {
 
         setError(null);
 
-        // Клиентская валидация (F_Playlist_12)
-        const validTypes = ['image/jpeg', 'image/png'];
-        if (!validTypes.includes(file.type)) {
-            setError('Неподдерживаемый формат или размер изображения');
-            if (fileInputRef.current) fileInputRef.current.value = '';
-            return;
-        }
-        if (file.size > 10 * 1024 * 1024) {
-            setError('Неподдерживаемый формат или размер изображения');
+        if (!VALID_TYPES.includes(file.type) || file.size > MAX_SIZE) {
+            setError('Unsupported image format or size');
             if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
@@ -35,7 +31,7 @@ export function PlaylistCoverUpload({ playlistId, onUploaded }: Props) {
             await uploadPlaylistCover(playlistId, file);
             onUploaded();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Ошибка загрузки');
+            setError(err instanceof Error ? err.message : 'Upload error');
         } finally {
             setUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -58,7 +54,7 @@ export function PlaylistCoverUpload({ playlistId, onUploaded }: Props) {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading}
             >
-                {uploading ? 'Загрузка…' : 'Обложка'}
+                {uploading ? 'Uploading…' : 'Upload cover'}
             </button>
             {error && <p className="cover-upload-error">{error}</p>}
         </div>

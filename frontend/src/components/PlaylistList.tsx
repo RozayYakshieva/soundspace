@@ -14,17 +14,10 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [loadingTracks, setLoadingTracks] = useState(false);
     const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
 
-    async function toggleExpand(playlist: Playlist) {
-        if (expandedId === playlist.id) {
-            setExpandedId(null);
-            setTracks([]);
-            return;
-        }
-
-        setExpandedId(playlist.id);
+    async function loadTracks(playlistId: string) {
         setLoadingTracks(true);
         try {
-            const tracksData = await getPlaylistTracks(playlist.id);
+            const tracksData = await getPlaylistTracks(playlistId);
             setTracks(tracksData);
         } catch (err) {
             console.error('Failed to load tracks:', err);
@@ -34,10 +27,20 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
+    async function toggleExpand(playlist: Playlist) {
+        if (expandedId === playlist.id) {
+            setExpandedId(null);
+            setTracks([]);
+            return;
+        }
+        setExpandedId(playlist.id);
+        await loadTracks(playlist.id);
+    }
+
     async function handleRemoveTrack(playlistId: string, trackId: string) {
         try {
             await removeTrackFromPlaylist(playlistId, trackId);
-            setTracks(tracks.filter(t => t.id !== trackId));
+            setTracks((prev) => prev.filter((t) => t.id !== trackId));
             onChanged();
         } catch (err) {
             console.error('Failed to remove track:', err);
@@ -45,7 +48,12 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     }
 
     if (playlists.length === 0) {
-        return <p className="status">No playlists yet</p>;
+        return (
+            <div className="playlists-empty">
+                <p>You don't have any playlists yet.</p>
+                <p className="playlists-hint">Create your first one — it will appear here.</p>
+            </div>
+        );
     }
 
     return (
@@ -65,13 +73,13 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                     alt={pl.name}
                                 />
                             ) : (
-                                <span className="playlist-cover-placeholder">📁</span>
+                                <span className="playlist-cover-placeholder">🎵</span>
                             )}
                         </div>
                         <h3 className="playlist-name">{pl.name}</h3>
-                        <p className="playlist-date">
+                        <time className="playlist-date" dateTime={pl.created_at}>
                             {new Date(pl.created_at).toLocaleDateString('ru-RU')}
-                        </p>
+                        </time>
                         <div className="playlist-actions">
                             <PlaylistCoverUpload
                                 playlistId={pl.id}
@@ -122,13 +130,17 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                     playlistId={activePlaylist.id}
                     playlistName={activePlaylist.name}
                     onAdded={() => {
-                        setActivePlaylist(null);
                         onChanged();
                         if (expandedId === activePlaylist.id) {
-                            toggleExpand(activePlaylist);
+                            loadTracks(activePlaylist.id);
                         }
                     }}
-                    onClose={() => setActivePlaylist(null)}
+                    onClose={() => {
+                        setActivePlaylist(null);
+                        if (expandedId === activePlaylist.id) {
+                            loadTracks(activePlaylist.id);
+                        }
+                    }}
                 />
             )}
         </>

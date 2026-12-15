@@ -22,7 +22,7 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
             .then((data) => { if (mounted) setTracks(data); })
             .catch((err) => {
                 if (mounted && err.name !== 'AbortError') {
-                    setError('Не удалось загрузить треки');
+                    setError('Failed to load tracks');
                 }
             })
             .finally(() => { if (mounted) setLoading(false); });
@@ -36,7 +36,7 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
             await addTrackToPlaylist(playlistId, trackId);
             onAdded();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Ошибка добавления');
+            setError(err instanceof Error ? err.message : 'Failed to add track');
         } finally {
             setAdding(null);
         }
@@ -45,12 +45,12 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-                <h2>Добавить треки в «{playlistName}»</h2>
+                <h2>Add tracks to “{playlistName}”</h2>
 
-                {loading && <p role="status">Загрузка…</p>}
+                {loading && <p role="status">Loading…</p>}
                 {error && <p className="modal-error" role="alert">{error}</p>}
                 {!loading && tracks.length === 0 && (
-                    <p>У вас пока нет треков в аудиотеке.</p>
+                    <p>You don't have any tracks in your library yet</p>
                 )}
 
                 {!loading && tracks.length > 0 && (
@@ -67,7 +67,7 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
                                     onClick={() => handleAdd(track.id)}
                                     disabled={adding === track.id}
                                 >
-                                    {adding === track.id ? '…' : 'Добавить'}
+                                    {adding === track.id ? '…' : 'Add'}
                                 </button>
                             </li>
                         ))}
@@ -75,7 +75,7 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
                 )}
 
                 <button type="button" className="modal-close-btn" onClick={onClose}>
-                    Закрыть
+                    Close
                 </button>
             </div>
         </div>

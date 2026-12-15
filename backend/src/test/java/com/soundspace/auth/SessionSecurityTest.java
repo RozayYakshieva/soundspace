@@ -138,6 +138,12 @@ class SessionSecurityTest {
     }
 
     @Test
+    void issuedSessionDescriptionDoesNotExposeTheToken() {
+        var session = new SessionService.IssuedSession(USER_ID, TOKEN);
+        assertThat(session.toString()).contains(USER_ID.toString()).doesNotContain(TOKEN);
+    }
+
+    @Test
     void loginIssuesCookieAndStoresOnlyItsHashWithSevenDayExpiration() throws Exception {
         allowLogin();
         var result = mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(VALID_LOGIN)

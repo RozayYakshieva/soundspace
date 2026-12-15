@@ -13,7 +13,7 @@ export async function getPlaylists(): Promise<Playlist[]> {
         credentials: 'include',
     });
     if (!response.ok) {
-        throw new Error(`Не удалось загрузить плейлисты (${response.status})`);
+        throw new Error(`Failed to load playlists (${response.status})`);
     }
     return response.json();
 }
@@ -31,12 +31,12 @@ export async function createPlaylist(name: string): Promise<Playlist> {
         const msg =
             (typeof body?.name === 'string' && body.name) ||
             (typeof body?.message === 'string' && body.message) ||
-            'Некорректное название плейлиста';
+            'Invalid playlist name';
         throw new Error(msg);
     }
 
     if (!response.ok) {
-        throw new Error(`Не удалось создать плейлист (${response.status})`);
+        throw new Error(`Failed to create playlist (${response.status})`);
     }
     return response.json();
 }
@@ -57,7 +57,7 @@ export async function uploadPlaylistCover(playlistId: string, file: File): Promi
         const msg =
             (typeof body?.image === 'string' && body.image) ||
             (typeof body?.message === 'string' && body.message) ||
-            'Неподдерживаемый формат или размер изображения';
+            'Unsupported image format or size';
         throw new Error(msg);
     }
 }
@@ -73,7 +73,7 @@ export async function getPlaylistTracks(playlistId: string): Promise<Track[]> {
         credentials: 'include',
     });
     if (!response.ok) {
-        throw new Error(`Не удалось загрузить треки плейлиста (${response.status})`);
+        throw new Error(`Failed to load playlist tracks (${response.status})`);
     }
     return response.json();
 }
@@ -90,12 +90,12 @@ export async function addTrackToPlaylist(playlistId: string, trackId: string): P
         const body = await response.json().catch(() => null);
         const msg =
             (typeof body?.message === 'string' && body.message) ||
-            'Трек уже добавлен';
+            'Track already added';
         throw new Error(msg);
     }
 
     if (!response.ok) {
-        throw new Error(`Не удалось добавить трек (${response.status})`);
+        throw new Error(`Failed to add track (${response.status})`);
     }
 }
 
@@ -105,6 +105,6 @@ export async function removeTrackFromPlaylist(playlistId: string, trackId: strin
         credentials: 'include',
     });
     if (!response.ok) {
-        throw new Error(`Не удалось удалить трек (${response.status})`);
+        throw new Error(`Failed to remove track (${response.status})`);
     }
 }

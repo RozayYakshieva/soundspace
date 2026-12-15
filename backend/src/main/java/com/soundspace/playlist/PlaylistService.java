@@ -160,7 +160,7 @@ class PlaylistService {
                     try {
                         storage.delete(key);
                     } catch (RuntimeException e) {
-                        log.warn("Could not delete playlist cover: {}", key, e);
+                        log.warn("Could not delete playlist cover");
                     }
                 }
             }
