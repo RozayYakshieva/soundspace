@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
-import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
+import { deleteTrack, listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
+import { ConfirmDialog } from "../components/ConfirmDialogue";
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { PlaylistList } from "../components/PlaylistList";
+import { TrackActionsMenu } from "../components/TrackActionsMenu";
 import { UploadForm } from "../components/UploadForm";
 import { TrackCover } from "../components/TrackCover";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
@@ -36,7 +38,7 @@ function coverErrorText(err: unknown): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -56,6 +58,10 @@ export default function LibraryPage() {
     const [coverErrors, setCoverErrors] = useState<Record<string, string>>({});
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+    // Delete confirmation flow
+    const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     // Loaders: the FIRST statement is an await, so no setState runs synchronously
     // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
@@ -135,6 +141,32 @@ export default function LibraryPage() {
         }
     }
 
+    function closeDeleteDialog() {
+        if (isDeleting) return;
+        setTrackToDelete(null);
+    }
+
+    async function confirmDelete() {
+        const target = trackToDelete;
+        if (!target || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            await deleteTrack(target.id);
+            setTracks((prev) => prev.filter((t) => t.id !== target.id));
+            removeTrack(target.id);
+            setNotice({ kind: "success", text: `"${target.title}" was removed from your library.` });
+            setTrackToDelete(null);
+        } catch (err) {
+            setNotice({
+                kind: "danger",
+                text: err instanceof ApiError ? err.message : "Could not delete the track. Please try again.",
+            });
+            setTrackToDelete(null);
+        } finally {
+            setIsDeleting(false);
+        }
+    }
+
     return (
         <div className="lib">
             <header className="lib-header">
@@ -171,7 +203,7 @@ export default function LibraryPage() {
                 {showPlaylistForm && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Create a new playlist</h2>
-                        <CreatePlaylistForm onCreated={handlePlaylistCreated} />
+                        <CreatePlaylistForm onCreated={handlePlaylistCreated} onCancel={() => setShowPlaylistForm(false)} />
                     </div>
                 )}
 
@@ -187,37 +219,48 @@ export default function LibraryPage() {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
-                                        <TrackCover
-                                            trackId={track.id}
-                                            coverAvailable={track.cover_available}
-                                            version={coverVersions[track.id] ?? 0}
-                                        />
-                                        <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
-                                            {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-                                        </button>
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 600, fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{track.title}</div>
-                                            <div style={{ color: "var(--muted)", fontSize: "13px" }}>{track.author}</div>
+                                        <div className="track-card__left">
+                                            <div className={`track-card__cover${isThisPlaying ? " is-playing" : ""}`}>
+                                                <TrackCover
+                                                    trackId={track.id}
+                                                    coverAvailable={track.cover_available}
+                                                    version={coverVersions[track.id] ?? 0}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="track-card__play"
+                                                    onClick={() => playTrack(track, tracks)}
+                                                    aria-label={isThisPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                                                >
+                                                    {isThisPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+                                                </button>
+                                            </div>
+                                            <div className="track-card__meta">
+                                                <div className="track-card__title">{track.title}</div>
+                                                <div className="track-card__author">
+                                                    {track.author}{track.genre && ` · ${track.genre}`}
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
-                                        <button
-                                            type="button"
-                                            className="track-cover-btn"
-                                            disabled={coverBusyId === track.id}
-                                            aria-busy={coverBusyId === track.id}
-                                            title="Upload cover"
-                                            onClick={() => coverInputRefs.current[track.id]?.click()}
-                                        >
-                                            <UploadIcon size={16} />
-                                        </button>
-                                        <input
-                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
-                                            type="file"
-                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                                            style={{ display: "none" }}
-                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
-                                        />
+
+                                        <div className="track-card__right">
+                                            <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
+                                            <TrackActionsMenu
+                                                trackTitle={track.title}
+                                                onUploadCover={() => coverInputRefs.current[track.id]?.click()}
+                                                onDelete={() => setTrackToDelete(track)}
+                                                uploadDisabled={coverBusyId === track.id}
+                                            />
+                                            <input
+                                                ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                                type="file"
+                                                accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                                style={{ display: "none" }}
+                                                onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                            />
+                                        </div>
+
                                         {coverErrors[track.id] && (
                                             <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
                                         )}
@@ -243,6 +286,17 @@ export default function LibraryPage() {
                     <article className="tile"><span className="tile__icon tile__icon--iris"><SearchIcon size={20} /></span><h3>Instant search</h3><p>Find music by track title or artist in an instant.</p></article>
                 </section>
             </main>
+
+            {trackToDelete && (
+                <ConfirmDialog
+                    title="Delete this track?"
+                    message={`"${trackToDelete.title}" by ${trackToDelete.author} will be permanently removed from your library. This can't be undone.`}
+                    confirmLabel="Delete track"
+                    busy={isDeleting}
+                    onConfirm={confirmDelete}
+                    onCancel={closeDeleteDialog}
+                />
+            )}
         </div>
     );
 }
