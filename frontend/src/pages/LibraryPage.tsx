@@ -9,6 +9,7 @@ import { UploadForm } from "../components/UploadForm";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
+import { PlaylistsPage } from "./PlaylistsPage";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
@@ -22,7 +23,7 @@ function formatDuration(seconds: number): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying } = usePlayer(); // Use global hook
+    const { playTrack, currentTrack, isPlaying } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -33,10 +34,6 @@ export default function LibraryPage() {
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
 
-    const [currentTrackIndex, setCurrentTrackIndex] = useState<number | null>(null);
-    const [isPlaying, setIsPlaying] = useState(false);
-
-    // NEW: state for the playlist creation form
     const [showPlaylistForm, setShowPlaylistForm] = useState(false);
     const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
 
@@ -57,6 +54,7 @@ export default function LibraryPage() {
     }, [refreshKey]);
 
     if (!user) return null;
+
     const displayName = user.name ?? user.email.split("@")[0];
     const expiresAt = user.issuedAt + SESSION_LIFETIME_MS;
     const remaining = Math.max(0, expiresAt - now);
@@ -73,44 +71,6 @@ export default function LibraryPage() {
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
-
-    const currentTrack = currentTrackIndex !== null ? tracks[currentTrackIndex] : null;
-
-    function handlePlayTrack(track: Track) {
-        const index = tracks.findIndex(t => t.id === track.id);
-        if (index !== -1) {
-            if (currentTrackIndex === index) {
-                setIsPlaying(!isPlaying);
-            } else {
-                setCurrentTrackIndex(index);
-                setIsPlaying(true);
-            }
-        }
-    }
-
-    function handleNext() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex < tracks.length - 1) {
-            setCurrentTrackIndex(currentTrackIndex + 1);
-            setIsPlaying(true);
-        } else {
-            setIsPlaying(false);
-        }
-    }
-
-    function handlePrev() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex > 0) {
-            setCurrentTrackIndex(currentTrackIndex - 1);
-            setIsPlaying(true);
-        } else {
-            setIsPlaying(true);
-        }
-    }
-    const fraction = Math.max(0, Math.min(1, Math.max(0, expiresAt - now) / SESSION_LIFETIME_MS));
-
-    async function handleLogout() { if (pending) return; setPending(true); await signOut(); }
-    function handleUploadSuccess() { setShowUpload(false); setRefreshKey((k) => k + 1); setNotice({ kind: "success", text: "Track added to your library!" }); }
 
     return (
         <div className="lib">
@@ -141,7 +101,6 @@ export default function LibraryPage() {
                             <ListIcon size={18} />{showPlaylistForm ? "Hide playlist form" : "Create playlist"}
                         </button>
                     </div>
-                    <button type="button" className="btn btn--primary" style={{ width: "auto", margin: "0 auto" }} onClick={() => setShowUpload((v) => !v)}><UploadIcon size={18} />{showUpload ? "Hide upload form" : "Upload track"}</button>
                 </div>
                 {showUpload && <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}><h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Add a new track</h2><UploadForm key={refreshKey} onSuccess={handleUploadSuccess} /></div>}
 
