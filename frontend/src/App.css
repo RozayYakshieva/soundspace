@@ -534,8 +534,6 @@
   transition: border-color 0.15s, transform 0.15s;
 }
 
-
-
 .empty {
   text-align: center;
   padding: 44px 0 12px;
@@ -663,7 +661,6 @@
   }
 }
 
-
 .app-layout {
   display: flex;
   min-height: 100vh;
@@ -742,6 +739,8 @@
   .sidebar__link span {
     display: none;
   }
+}
+
 /* ---------- player ---------- */
 .player {
   position: fixed;
@@ -938,4 +937,16 @@
   .player__progress {
     max-width: 100%;
   }
+}
+
+/* ---------- create playlist form ---------- */
+.create-playlist-form .form-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.create-playlist-form .form-actions button {
+  flex: 1;
+  width: auto;
 }
