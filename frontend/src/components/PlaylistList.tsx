@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deletePlaylist, getPlaylistTracks, removeTrackFromPlaylist, type Playlist } from '../api/playlists';
 import { PlaylistCoverUpload, type PlaylistCoverUploadHandle } from './PlaylistCoverUpload';
 import { AddTracksModal } from './AddTracksModal';
+import { ConfirmDialog } from './ConfirmDialogue';
 
 interface Props {
     playlists: Playlist[];
@@ -15,6 +16,7 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const coverRefs = useRef<Record<string, PlaylistCoverUploadHandle | null>>({});
 
@@ -62,19 +64,29 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
-    async function handleDeletePlaylist(playlist: Playlist) {
-        const ok = window.confirm(`Delete playlist "${playlist.name}"?`);
-        if (!ok) return;
-
+    function openDeleteDialog(playlist: Playlist) {
         setOpenMenuId(null);
-        setDeletingId(playlist.id);
+        setPlaylistToDelete(playlist);
+    }
+
+    function closeDeleteDialog() {
+        if (deletingId) return;
+        setPlaylistToDelete(null);
+    }
+
+    async function confirmDeletePlaylist() {
+        const target = playlistToDelete;
+        if (!target || deletingId) return;
+
+        setDeletingId(target.id);
         setActionError(null);
         try {
-            await deletePlaylist(playlist.id);
-            if (expandedId === playlist.id) {
+            await deletePlaylist(target.id);
+            if (expandedId === target.id) {
                 setExpandedId(null);
                 setTracks([]);
             }
+            setPlaylistToDelete(null);
             onChanged();
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to delete playlist';
@@ -131,8 +143,7 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                     <button
                                         type="button"
                                         className="playlist-menu-item playlist-menu-item--danger"
-                                        onClick={() => handleDeletePlaylist(pl)}
-                                        disabled={deletingId === pl.id}
+                                        onClick={() => openDeleteDialog(pl)}
                                     >
                                         {deletingId === pl.id ? 'Deleting…' : 'Delete playlist'}
                                     </button>
@@ -224,6 +235,16 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             loadTracks(activePlaylist.id);
                         }
                     }}
+                />
+            )}
+            {playlistToDelete && (
+                <ConfirmDialog
+                    title="Delete this playlist?"
+                    message={`"${playlistToDelete.name}" and all its tracks will be permanently removed. This can't be undone.`}
+                    confirmLabel="Delete playlist"
+                    busy={deletingId === playlistToDelete.id}
+                    onConfirm={confirmDeletePlaylist}
+                    onCancel={closeDeleteDialog}
                 />
             )}
         </>
