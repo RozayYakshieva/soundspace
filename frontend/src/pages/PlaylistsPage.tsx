@@ -8,7 +8,6 @@ export function PlaylistsPage() {
     const [error, setError] = useState<string | null>(null);
 
     async function load() {
-        setLoading(true);
         setError(null);
         try {
             setPlaylists(await getPlaylists());

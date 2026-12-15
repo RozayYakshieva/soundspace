@@ -26,9 +26,20 @@ function formatDuration(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Map backend Russian cover errors to English UI text.
+function coverErrorText(err: unknown): string {
+    if (err instanceof ApiError) {
+        const raw = err.errors.image || err.errors.cover || err.message || "";
+        if (raw.includes("Неподдерживаемый формат")) return "Unsupported image format. Use JPG or PNG.";
+        if (raw.includes("превышает") || raw.includes("10")) return "Image size exceeds 10 MB.";
+        if (raw) return raw;
+    }
+    return "Cover upload failed. Please try again.";
+}
+
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying, removeTrack, playCountOverrides } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -56,12 +67,37 @@ export default function LibraryPage() {
     // Edit metadata flow (genre + album title)
     const [trackToEdit, setTrackToEdit] = useState<Track | null>(null);
 
+    // Loaders: the FIRST statement is an await, so no setState runs synchronously
+    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
+    async function loadTracks() {
+        try {
+            const data = await listTracks(new AbortController().signal);
+            setTracks(data);
+        } catch (err) {
+            console.error("Failed to load tracks:", err);
+        } finally {
+            setIsLoadingTracks(false);
+        }
+    }
+
+    async function loadPlaylists() {
+        try {
+            setPlaylists(await getPlaylists());
+        } catch (err) {
+            console.error("Failed to load playlists:", err);
+        } finally {
+            setIsLoadingPlaylists(false);
+        }
+    }
+
     useEffect(() => {
         headingRef.current?.focus();
         const timer = window.setInterval(() => setNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
 
+    useEffect(() => { loadTracks(); }, [refreshKey]);
+    useEffect(() => { loadPlaylists(); }, []);
     // Defer loading setState to a microtask to satisfy react-hooks/set-state-in-effect
     useEffect(() => {
         const controller = new AbortController();
@@ -91,6 +127,7 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
+        setIsLoadingTracks(true);          // event handler -> allowed to setState
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
@@ -99,6 +136,12 @@ export default function LibraryPage() {
         setPlaylists((prev) => [newPlaylist, ...prev]);
         setShowPlaylistForm(false);
         setNotice({ kind: "success", text: "Playlist created!" });
+    }
+
+    // Called by PlaylistList after a track is added/removed inside a playlist.
+    function handlePlaylistsChanged() {
+        setIsLoadingPlaylists(true);       // event handler -> allowed
+        loadPlaylists();
     }
 
     async function handleCoverChange(track: Track, file: File | null) {
@@ -113,10 +156,7 @@ export default function LibraryPage() {
             setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
             setNotice({ kind: "success", text: "Cover updated!" });
         } catch (err) {
-            const message = err instanceof ApiError
-                ? (err.errors.image || err.errors.cover || err.message)
-                : "Cover upload failed. Please try again.";
-            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+            setCoverErrors((prev) => ({ ...prev, [track.id]: coverErrorText(err) }));
         } finally {
             setCoverBusyId(null);
             const input = coverInputRefs.current[track.id];
@@ -206,7 +246,6 @@ export default function LibraryPage() {
                         <ul className="track-list">
                             {tracks.map((track) => {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
-                                const shownPlays = playCountOverrides[track.id] ?? track.play_count;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
                                         <div className="track-card__left">
@@ -238,7 +277,7 @@ export default function LibraryPage() {
 
                                         <div className="track-card__right">
                                             <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
-                                            <div className="track-card__plays"><PlayIcon size={14} /> {shownPlays}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
                                             <TrackActionsMenu
                                                 trackTitle={track.title}
                                                 onEdit={() => setTrackToEdit(track)}
@@ -270,7 +309,7 @@ export default function LibraryPage() {
                     {isLoadingPlaylists ? (
                         <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
                     ) : (
-                        <PlaylistList playlists={playlists} />
+                        <PlaylistList playlists={playlists} onChanged={handlePlaylistsChanged} />
                     )}
                 </section>
 
