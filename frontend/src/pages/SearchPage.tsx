@@ -100,7 +100,7 @@ export default function SearchPage() {
                             className="search-page__input"
                             type="search"
                             autoComplete="off"
-                            placeholder="e.g. night or Daft"
+                            placeholder="e.g. Life"
                             value={query}
                             onChange={(e) => handleQueryChange(e.target.value)}
                         />
