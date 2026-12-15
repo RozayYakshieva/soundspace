@@ -23,6 +23,17 @@ function formatDuration(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Map backend Russian cover errors to English UI text.
+function coverErrorText(err: unknown): string {
+    if (err instanceof ApiError) {
+        const raw = err.errors.image || err.errors.cover || err.message || "";
+        if (raw.includes("Неподдерживаемый формат")) return "Unsupported image format. Use JPG or PNG.";
+        if (raw.includes("превышает") || raw.includes("10")) return "Image size exceeds 10 MB.";
+        if (raw) return raw;
+    }
+    return "Cover upload failed. Please try again.";
+}
+
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
     const { playTrack, currentTrack, isPlaying } = usePlayer();
@@ -46,9 +57,9 @@ export default function LibraryPage() {
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-    // Loaders at component scope (avoids react-hooks/set-state-in-effect)
+    // Loaders: the FIRST statement is an await, so no setState runs synchronously
+    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
     async function loadTracks() {
-        setIsLoadingTracks(true);
         try {
             const data = await listTracks(new AbortController().signal);
             setTracks(data);
@@ -60,7 +71,6 @@ export default function LibraryPage() {
     }
 
     async function loadPlaylists() {
-        setIsLoadingPlaylists(true);
         try {
             setPlaylists(await getPlaylists());
         } catch (err) {
@@ -88,6 +98,7 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
+        setIsLoadingTracks(true);          // event handler -> allowed to setState
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
@@ -96,6 +107,12 @@ export default function LibraryPage() {
         setPlaylists((prev) => [newPlaylist, ...prev]);
         setShowPlaylistForm(false);
         setNotice({ kind: "success", text: "Playlist created!" });
+    }
+
+    // Called by PlaylistList after a track is added/removed inside a playlist.
+    function handlePlaylistsChanged() {
+        setIsLoadingPlaylists(true);       // event handler -> allowed
+        loadPlaylists();
     }
 
     async function handleCoverChange(track: Track, file: File | null) {
@@ -110,19 +127,7 @@ export default function LibraryPage() {
             setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
             setNotice({ kind: "success", text: "Cover updated!" });
         } catch (err) {
-            let message = "Cover upload failed. Please try again.";
-            if (err instanceof ApiError) {
-                const raw = err.errors.image || err.errors.cover || err.message;
-                // Map backend Russian messages to English
-                if (raw.includes("Неподдерживаемый формат")) {
-                    message = "Unsupported image format. Use JPG or PNG.";
-                } else if (raw.includes("превышает 10")) {
-                    message = "Image size exceeds 10 MB.";
-                } else {
-                    message = raw;
-                }
-            }
-            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+            setCoverErrors((prev) => ({ ...prev, [track.id]: coverErrorText(err) }));
         } finally {
             setCoverBusyId(null);
             const input = coverInputRefs.current[track.id];
@@ -228,7 +233,7 @@ export default function LibraryPage() {
                     {isLoadingPlaylists ? (
                         <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
                     ) : (
-                        <PlaylistList playlists={playlists} />
+                        <PlaylistList playlists={playlists} onChanged={handlePlaylistsChanged} />
                     )}
                 </section>
 
