@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { deletePlaylist, getPlaylistTracks, removeTrackFromPlaylist, type Playlist } from '../api/playlists';
 import { PlaylistCoverUpload, type PlaylistCoverUploadHandle } from './PlaylistCoverUpload';
 import { AddTracksModal } from './AddTracksModal';
+import { ConfirmDialog } from './ConfirmDialogue';
+import { usePlayer } from '../PlayerContext';
+import { PlayIcon, PauseIcon } from '../icons';
 
 interface Props {
     playlists: Playlist[];
@@ -15,8 +18,11 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const coverRefs = useRef<Record<string, PlaylistCoverUploadHandle | null>>({});
+    const [playingId, setPlayingId] = useState<string | null>(null);
+    const { playTrack, isPlaying } = usePlayer();
 
     useEffect(() => {
         if (!openMenuId) return;
@@ -52,6 +58,24 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         await loadTracks(playlist.id);
     }
 
+    async function handlePlayPlaylist(playlist: Playlist) {
+        setPlayingId(playlist.id);
+        try {
+            const playlistTracks = await getPlaylistTracks(playlist.id);
+            if (playlistTracks.length === 0) {
+                setActionError('This playlist has no tracks yet.');
+                return;
+            }
+            setActionError(null);
+            playTrack(playlistTracks[0], playlistTracks);
+        } catch (err) {
+            console.error('Failed to play playlist:', err);
+            setActionError('Could not start the playlist.');
+        } finally {
+            setPlayingId(null);
+        }
+    }
+
     async function handleRemoveTrack(playlistId: string, trackId: string) {
         try {
             await removeTrackFromPlaylist(playlistId, trackId);
@@ -62,19 +86,34 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
-    async function handleDeletePlaylist(playlist: Playlist) {
-        const ok = window.confirm(`Delete playlist "${playlist.name}"?`);
-        if (!ok) return;
-
+    function openAddTracksModal(playlist: Playlist) {
         setOpenMenuId(null);
-        setDeletingId(playlist.id);
+        setActivePlaylist(playlist);
+    }
+
+    function openDeleteDialog(playlist: Playlist) {
+        setOpenMenuId(null);
+        setPlaylistToDelete(playlist);
+    }
+
+    function closeDeleteDialog() {
+        if (deletingId) return;
+        setPlaylistToDelete(null);
+    }
+
+    async function confirmDeletePlaylist() {
+        const target = playlistToDelete;
+        if (!target || deletingId) return;
+
+        setDeletingId(target.id);
         setActionError(null);
         try {
-            await deletePlaylist(playlist.id);
-            if (expandedId === playlist.id) {
+            await deletePlaylist(target.id);
+            if (expandedId === target.id) {
                 setExpandedId(null);
                 setTracks([]);
             }
+            setPlaylistToDelete(null);
             onChanged();
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to delete playlist';
@@ -121,6 +160,13 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                     <button
                                         type="button"
                                         className="playlist-menu-item"
+                                        onClick={() => openAddTracksModal(pl)}
+                                    >
+                                        Add tracks
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="playlist-menu-item"
                                         onClick={() => {
                                             setOpenMenuId(null);
                                             coverRefs.current[pl.id]?.open();
@@ -131,8 +177,7 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                     <button
                                         type="button"
                                         className="playlist-menu-item playlist-menu-item--danger"
-                                        onClick={() => handleDeletePlaylist(pl)}
-                                        disabled={deletingId === pl.id}
+                                        onClick={() => openDeleteDialog(pl)}
                                     >
                                         {deletingId === pl.id ? 'Deleting…' : 'Delete playlist'}
                                     </button>
@@ -154,20 +199,23 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             ) : (
                                 <span className="playlist-cover-placeholder">🎵</span>
                             )}
+                            <button
+                                type="button"
+                                className="playlist-card__play"
+                                aria-label={isPlaying ? `Pause ${pl.name}` : `Play ${pl.name}`}
+                                disabled={playingId === pl.id}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePlayPlaylist(pl);
+                                }}
+                            >
+                                {isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+                            </button>
                         </div>
                         <h3 className="playlist-name">{pl.name}</h3>
                         <time className="playlist-date" dateTime={pl.created_at}>
                             {new Date(pl.created_at).toLocaleDateString('ru-RU')}
                         </time>
-                        <div className="playlist-actions">
-                            <button
-                                type="button"
-                                className="add-tracks-btn"
-                                onClick={() => setActivePlaylist(pl)}
-                            >
-                                Add tracks
-                            </button>
-                        </div>
 
                         <PlaylistCoverUpload
                             ref={(el) => { coverRefs.current[pl.id] = el; }}
@@ -224,6 +272,16 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             loadTracks(activePlaylist.id);
                         }
                     }}
+                />
+            )}
+            {playlistToDelete && (
+                <ConfirmDialog
+                    title="Delete this playlist?"
+                    message={`"${playlistToDelete.name}" and all its tracks will be permanently removed. This can't be undone.`}
+                    confirmLabel="Delete playlist"
+                    busy={deletingId === playlistToDelete.id}
+                    onConfirm={confirmDeletePlaylist}
+                    onCancel={closeDeleteDialog}
                 />
             )}
         </>
