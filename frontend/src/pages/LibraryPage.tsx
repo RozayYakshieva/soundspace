@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
-import { listTracks, type Track } from "../api";
+import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { usePlayer } from "../PlayerContext";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { UploadForm } from "../components/UploadForm";
+import { TrackCover } from "../components/TrackCover";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
 
@@ -21,7 +22,7 @@ function formatDuration(seconds: number): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying } = usePlayer(); // Use global hook
+    const { playTrack, currentTrack, isPlaying } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -31,6 +32,12 @@ export default function LibraryPage() {
     const headingRef = useRef<HTMLHeadingElement>(null);
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
+
+    // Cover upload state
+    const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+    const [coverErrors, setCoverErrors] = useState<Record<string, string>>({});
+    const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
+    const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -55,6 +62,31 @@ export default function LibraryPage() {
 
     async function handleLogout() { if (pending) return; setPending(true); await signOut(); }
     function handleUploadSuccess() { setShowUpload(false); setRefreshKey((k) => k + 1); setNotice({ kind: "success", text: "Track added to your library!" }); }
+
+    async function handleCoverChange(track: Track, file: File | null) {
+        if (!file) return;
+        setCoverBusyId(track.id);
+        setCoverErrors((prev) => ({ ...prev, [track.id]: "" }));
+        try {
+            const updated = await uploadTrackCover(track.id, file);
+            // success → update both views with the saved cover
+            setTracks((prev) => prev.map((t) =>
+                t.id === track.id ? { ...t, cover_available: updated.cover_available } : t,
+            ));
+            setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
+            setNotice({ kind: "success", text: "Cover updated!" });
+        } catch (err) {
+            // rejected upload → displayed cover stays unchanged
+            const message = err instanceof ApiError
+                ? (err.errors.image || err.errors.cover || err.message)
+                : "Cover upload failed. Please try again.";
+            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+        } finally {
+            setCoverBusyId(null);
+            const input = coverInputRefs.current[track.id];
+            if (input) input.value = "";
+        }
+    }
 
     return (
         <div className="lib">
@@ -92,7 +124,12 @@ export default function LibraryPage() {
                             {tracks.map((track) => {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
-                                    <li key={track.id} className="track-card">
+                                    <li key={track.id} className="track-card track-card--row">
+                                        <TrackCover
+                                            trackId={track.id}
+                                            coverAvailable={track.cover_available}
+                                            version={coverVersions[track.id] ?? 0}
+                                        />
                                         <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
                                             {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
                                         </button>
@@ -102,6 +139,26 @@ export default function LibraryPage() {
                                         </div>
                                         <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
                                         <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
+                                        <button
+                                            type="button"
+                                            className="track-cover-btn"
+                                            disabled={coverBusyId === track.id}
+                                            aria-busy={coverBusyId === track.id}
+                                            title="Upload cover"
+                                            onClick={() => coverInputRefs.current[track.id]?.click()}
+                                        >
+                                            <UploadIcon size={16} />
+                                        </button>
+                                        <input
+                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                            type="file"
+                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                            style={{ display: "none" }}
+                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                        />
+                                        {coverErrors[track.id] && (
+                                            <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
+                                        )}
                                     </li>
                                 );
                             })}
