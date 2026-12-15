@@ -86,6 +86,11 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
+    function openAddTracksModal(playlist: Playlist) {
+        setOpenMenuId(null);
+        setActivePlaylist(playlist);
+    }
+
     function openDeleteDialog(playlist: Playlist) {
         setOpenMenuId(null);
         setPlaylistToDelete(playlist);
@@ -155,6 +160,13 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                     <button
                                         type="button"
                                         className="playlist-menu-item"
+                                        onClick={() => openAddTracksModal(pl)}
+                                    >
+                                        Add tracks
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="playlist-menu-item"
                                         onClick={() => {
                                             setOpenMenuId(null);
                                             coverRefs.current[pl.id]?.open();
@@ -204,15 +216,6 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                         <time className="playlist-date" dateTime={pl.created_at}>
                             {new Date(pl.created_at).toLocaleDateString('ru-RU')}
                         </time>
-                        <div className="playlist-actions">
-                            <button
-                                type="button"
-                                className="add-tracks-btn"
-                                onClick={() => setActivePlaylist(pl)}
-                            >
-                                Add tracks
-                            </button>
-                        </div>
 
                         <PlaylistCoverUpload
                             ref={(el) => { coverRefs.current[pl.id] = el; }}
