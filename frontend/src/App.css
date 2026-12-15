@@ -821,6 +821,7 @@
   height: 6px;
   -webkit-appearance: none;
   appearance: none;
+  /* Dynamic gradient: filled part is violet, unfilled part is the border color */
   background: linear-gradient(
           to right,
           var(--violet) 0%,
@@ -917,7 +918,7 @@
   width: 110px;
 }
 .player__slider--volume {
-  height: 4px;
+  height: 4px; /* Slightly thinner than the seek bar */
 }
 .player__slider--volume::-webkit-slider-thumb {
   width: 12px;
@@ -1359,4 +1360,332 @@
 .add-track-btn:disabled {
   background: var(--surface-2, #282833);
   color: var(--muted, #aba9be);
+}
+
+/* ---------- track cover (issue #14) ---------- */
+.track-cover {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.track-cover__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.track-cover__placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--violet) 14%, var(--surface-2));
+  color: var(--violet-bright);
+}
+
+.track-cover-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.track-cover-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--violet);
+}
+.track-cover-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.track-cover-error {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--rose);
+}
+
+.track-card {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
+
+.track-card__delete {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.track-card__delete:hover {
+  color: var(--rose);
+  border-color: color-mix(in srgb, var(--rose) 45%, var(--line));
+  background: color-mix(in srgb, var(--rose) 10%, transparent);
+}
+
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  animation: rise 0.2s ease both;
+}
+.confirm-dialog {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 28px;
+  text-align: center;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  animation: rise 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.confirm-dialog__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--rose);
+  background: color-mix(in srgb, var(--rose) 14%, var(--surface));
+  margin-bottom: 14px;
+}
+.confirm-dialog__title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+}
+.confirm-dialog__text {
+  margin: 0 0 22px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.confirm-dialog__actions {
+  display: flex;
+  gap: 12px;
+}
+.confirm-dialog__actions .btn { flex: 1; }
+
+.btn--danger {
+  background: var(--rose);
+  color: #fff;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--rose) 30%, transparent);
+}
+.btn--danger:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+/* ---------- track card row layout (issue #48) ---------- */
+.track-card--row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.track-card__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.track-card__cover {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+.track-card__cover .track-cover {
+  width: 100%;
+  height: 100%;
+}
+.track-card__play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--grad-primary);
+  color: var(--on-primary);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.15s, transform 0.15s;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.track-card__cover:hover .track-card__play,
+.track-card__cover.is-playing .track-card__play {
+  opacity: 1;
+  transform: scale(1);
+}
+.track-card__play:hover { filter: brightness(1.1); }
+
+.track-card__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.track-card__title {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-card__author {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-card__right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.track-card__duration {
+  color: var(--faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+  text-align: right;
+}
+.track-card__plays {
+  color: var(--faint);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 30px;
+}
+
+/* ---------- kebab actions menu ---------- */
+.track-menu {
+  position: relative;
+}
+.track-menu__trigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.track-menu__trigger:hover,
+.track-menu__trigger[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.track-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 184px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  animation: rise 0.15s ease both;
+}
+.track-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.track-menu__item svg { color: var(--muted); flex-shrink: 0; }
+.track-menu__item:hover { background: var(--surface-2); }
+.track-menu__item--danger { color: var(--rose); }
+.track-menu__item--danger svg { color: var(--rose); }
+.track-menu__item--danger:hover {
+  background: color-mix(in srgb, var(--rose) 12%, var(--surface));
+}
+
+@media (max-width: 640px) {
+  .track-card__plays { display: none; }
+  .track-card__right { gap: 12px; }
+}
+
+.track-menu__item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.track-menu__item:disabled:hover {
+  background: transparent;
+}
+
+/* ---------- edit track dialog (issues #50-#57) ---------- */
+.edit-dialog {
+  text-align: left;
+  width: min(480px, 100%);
+}
+.edit-dialog__subtitle {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.edit-dialog .form { gap: 14px; }
+.edit-dialog__count {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* album title line in the library row */
+.track-card__album {
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
