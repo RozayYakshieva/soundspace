@@ -14,7 +14,7 @@ export class ApiError extends Error {
     }
 }
 
-export const SIGN_IN_REQUIRED = "Требуется вход в систему";
+export const SIGN_IN_REQUIRED = "Sign-in required";
 const NETWORK_ERROR = "Could not reach the server. Please try again.";
 const INVALID_RESPONSE = "Unexpected response from the server. Please try again.";
 
@@ -144,6 +144,7 @@ export async function uploadTrack(file: File, title: string, author: string): Pr
     const body: unknown = await response.json().catch(() => null);
     const errors = (body as { errors?: FieldErrors } | null)?.errors ?? {};
 
+    // Fallback if backend returns { error: "message" } instead of { errors: { field: "message" } }
     const mappedErrors: FieldErrors = {};
     if (Object.keys(errors).length === 0 && body && typeof body === "object" && "error" in body) {
         const raw = (body as { error: unknown }).error;
@@ -224,4 +225,11 @@ export async function reportPlay(
         throw invalidResponse(response);
     }
     return body.play_count;
+}
+
+export async function searchTracks(query: string, signal: AbortSignal): Promise<Track[]> {
+    const response = await request(`/api/v1/search?q=${encodeURIComponent(query)}`, 200, { signal });
+    const body = await readJson(response);
+    if (!Array.isArray(body) || !body.every(isTrack)) throw invalidResponse(response);
+    return body;
 }
