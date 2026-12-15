@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
+import { Player } from './Player'
 
 export default function Layout() {
     return (
@@ -8,6 +9,8 @@ export default function Layout() {
             <main className="app-content">
                 <Outlet />
             </main>
+            {/* Global Player rendered on all authenticated layout pages */}
+            <Player />
         </div>
     )
 }
