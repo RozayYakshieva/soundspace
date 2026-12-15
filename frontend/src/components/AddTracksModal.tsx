@@ -17,11 +17,16 @@ export function AddTracksModal({ playlistId, playlistName, onClose, onAdded }: P
 
     useEffect(() => {
         const controller = new AbortController();
+        let mounted = true;
         listTracks(controller.signal)
-            .then(setTracks)
-            .catch(() => setError('Не удалось загрузить треки'))
-            .finally(() => setLoading(false));
-        return () => controller.abort();
+            .then((data) => { if (mounted) setTracks(data); })
+            .catch((err) => {
+                if (mounted && err.name !== 'AbortError') {
+                    setError('Не удалось загрузить треки');
+                }
+            })
+            .finally(() => { if (mounted) setLoading(false); });
+        return () => { mounted = false; controller.abort(); };
     }, []);
 
     async function handleAdd(trackId: string) {
