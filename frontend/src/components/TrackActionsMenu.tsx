@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { MoreIcon, SpinnerIcon, TrashIcon, UploadIcon } from "../icons";
+import { EditIcon, MoreIcon, SpinnerIcon, TrashIcon, UploadIcon } from "../icons";
 
 interface TrackActionsMenuProps {
     trackTitle: string;
+    onEdit: () => void;
     onUploadCover: () => void;
     onDelete: () => void;
     uploadDisabled?: boolean;
 }
 
-export function TrackActionsMenu({ trackTitle, onUploadCover, onDelete, uploadDisabled = false }: TrackActionsMenuProps) {
+export function TrackActionsMenu({ trackTitle, onEdit, onUploadCover, onDelete, uploadDisabled = false }: TrackActionsMenuProps) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
@@ -43,6 +44,14 @@ export function TrackActionsMenu({ trackTitle, onUploadCover, onDelete, uploadDi
 
             {open && (
                 <div className="track-menu__panel" role="menu">
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="track-menu__item"
+                        onClick={() => { setOpen(false); onEdit(); }}
+                    >
+                        <EditIcon size={16} /> Edit details
+                    </button>
                     <button
                         type="button"
                         role="menuitem"

@@ -1250,3 +1250,32 @@
 .track-menu__item:disabled:hover {
   background: transparent;
 }
+
+/* ---------- edit track dialog (issues #50-#57) ---------- */
+.edit-dialog {
+  text-align: left;
+  width: min(480px, 100%);
+}
+.edit-dialog__subtitle {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.edit-dialog .form { gap: 14px; }
+.edit-dialog__count {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* album title line in the library row */
+.track-card__album {
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

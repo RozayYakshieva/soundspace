@@ -6,6 +6,7 @@ import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
 import { ConfirmDialog } from "../components/ConfirmDialogue";
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
+import { EditTrackDialog } from "../components/EditTrackDialogue";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { PlaylistList } from "../components/PlaylistList";
@@ -27,7 +28,7 @@ function formatDuration(seconds: number): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack, playCountOverrides } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -52,13 +53,16 @@ export default function LibraryPage() {
     const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
+    // Edit metadata flow (genre + album title)
+    const [trackToEdit, setTrackToEdit] = useState<Track | null>(null);
+
     useEffect(() => {
         headingRef.current?.focus();
         const timer = window.setInterval(() => setNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
 
-    // Defer setIsLoadingTracks(true) to a microtask to satisfy react-hooks/set-state-in-effect
+    // Defer loading setState to a microtask to satisfy react-hooks/set-state-in-effect
     useEffect(() => {
         const controller = new AbortController();
         let mounted = true;
@@ -69,7 +73,6 @@ export default function LibraryPage() {
         return () => { mounted = false; controller.abort(); };
     }, [refreshKey]);
 
-    // Defer setIsLoadingPlaylists(true) to a microtask to satisfy react-hooks/set-state-in-effect
     useEffect(() => {
         let mounted = true;
         Promise.resolve().then(() => { if (mounted) setIsLoadingPlaylists(true); });
@@ -119,6 +122,12 @@ export default function LibraryPage() {
             const input = coverInputRefs.current[track.id];
             if (input) input.value = "";
         }
+    }
+
+    function handleMetadataSaved(updated: Track) {
+        setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        setTrackToEdit(null);
+        setNotice({ kind: "success", text: "Track details updated!" });
     }
 
     function closeDeleteDialog() {
@@ -197,6 +206,7 @@ export default function LibraryPage() {
                         <ul className="track-list">
                             {tracks.map((track) => {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
+                                const shownPlays = playCountOverrides[track.id] ?? track.play_count;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
                                         <div className="track-card__left">
@@ -220,14 +230,18 @@ export default function LibraryPage() {
                                                 <div className="track-card__author">
                                                     {track.author}{track.genre && ` · ${track.genre}`}
                                                 </div>
+                                                {track.album_title && (
+                                                    <div className="track-card__album">{track.album_title}</div>
+                                                )}
                                             </div>
                                         </div>
 
                                         <div className="track-card__right">
                                             <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
-                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {shownPlays}</div>
                                             <TrackActionsMenu
                                                 trackTitle={track.title}
+                                                onEdit={() => setTrackToEdit(track)}
                                                 onUploadCover={() => coverInputRefs.current[track.id]?.click()}
                                                 onDelete={() => setTrackToDelete(track)}
                                                 uploadDisabled={coverBusyId === track.id}
@@ -266,6 +280,14 @@ export default function LibraryPage() {
                     <article className="tile"><span className="tile__icon tile__icon--iris"><SearchIcon size={20} /></span><h3>Instant search</h3><p>Find music by track title or artist in an instant.</p></article>
                 </section>
             </main>
+
+            {trackToEdit && (
+                <EditTrackDialog
+                    track={trackToEdit}
+                    onClose={() => setTrackToEdit(null)}
+                    onSaved={handleMetadataSaved}
+                />
+            )}
 
             {trackToDelete && (
                 <ConfirmDialog

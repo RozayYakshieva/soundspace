@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, useEffect, type ReactNode } from "react";
-import type { Track } from "./api";
+import { reportPlay, type Track } from "./api";
 
 interface PlayerContextType {
     currentTrack: Track | null;
@@ -7,6 +7,7 @@ interface PlayerContextType {
     volume: number;
     currentTime: number;
     duration: number;
+    playCountOverrides: Record<string, number>;
     playTrack: (track: Track, trackList?: Track[]) => void;
     togglePlay: () => void;
     setVolume: (vol: number) => void;
@@ -37,6 +38,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const [queue, setQueue] = useState<Track[]>([]);
     const [currentIndex, setCurrentIndex] = useState<number | null>(null);
 
+    // Latest server play_count per track, so the library rows update live (F_Library_18).
+    const [playCountOverrides, setPlayCountOverrides] = useState<Record<string, number>>({});
+
+    // One playback_id per playback session; reused across pause/resume/retries/seek.
+    const playbackIdRef = useRef<string>("");
+
     useEffect(() => {
         if (audioRef.current) audioRef.current.volume = volume / 100;
     }, [volume]);
@@ -50,28 +57,59 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
     }, [isPlaying, currentTrack]);
 
+    function applyCount(trackId: string, count: number) {
+        setPlayCountOverrides((prev) => ({ ...prev, [trackId]: count }));
+        setQueue((q) => q.map((t) => (t.id === trackId ? { ...t, play_count: count } : t)));
+        setCurrentTrack((c) => (c && c.id === trackId ? { ...c, play_count: count } : c));
+    }
+
+    async function report(
+        trackId: string,
+        event: "ended" | "seek",
+        positionSeconds?: number,
+    ) {
+        const pid = playbackIdRef.current;
+        if (!pid) return;
+        try {
+            const count = await reportPlay(trackId, {
+                playback_id: pid,
+                event,
+                position_seconds: positionSeconds,
+            });
+            applyCount(trackId, count);
+        } catch (err) {
+            console.error("Failed to report play event:", err);
+        }
+    }
+
+    // A new playback session = a new track becomes the current one.
+    const beginPlayback = (track: Track) => {
+        playbackIdRef.current = crypto.randomUUID();
+        setCurrentTrack(track);
+        setIsPlaying(true);
+        setCurrentTime(0);
+    };
+
     const playTrack = (track: Track, trackList?: Track[]) => {
         if (trackList) {
             setQueue(trackList);
-            const idx = trackList.findIndex(t => t.id === track.id);
+            const idx = trackList.findIndex((t) => t.id === track.id);
             setCurrentIndex(idx !== -1 ? idx : 0);
         }
 
         if (currentTrack?.id === track.id) {
-            setIsPlaying(!isPlaying);
+            setIsPlaying(!isPlaying); // pause/resume reuses the same playback_id
         } else {
-            setCurrentTrack(track);
-            setIsPlaying(true);
-            setCurrentTime(0);
+            beginPlayback(track);
         }
     };
 
     const playNext = () => {
         if (currentIndex === null || queue.length === 0) return;
         if (currentIndex < queue.length - 1) {
-            setCurrentTrack(queue[currentIndex + 1]);
+            const next = queue[currentIndex + 1];
             setCurrentIndex(currentIndex + 1);
-            setIsPlaying(true);
+            beginPlayback(next);
         } else {
             setIsPlaying(false);
         }
@@ -80,41 +118,59 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const playPrev = () => {
         if (currentIndex === null || queue.length === 0) return;
         if (currentIndex > 0) {
-            setCurrentTrack(queue[currentIndex - 1]);
+            const prev = queue[currentIndex - 1];
             setCurrentIndex(currentIndex - 1);
-            setIsPlaying(true);
+            beginPlayback(prev);
         } else {
+            // Restart of the same track = a retry: reuse the playback_id.
             if (audioRef.current) audioRef.current.currentTime = 0;
+            setCurrentTime(0);
             setIsPlaying(true);
         }
     };
 
     const removeTrack = (trackId: string) => {
-        const idx = queue.findIndex(t => t.id === trackId);
+        const idx = queue.findIndex((t) => t.id === trackId);
         if (idx === -1 && currentTrack?.id !== trackId) return;
 
-        const nextQueue = queue.filter(t => t.id !== trackId);
+        const nextQueue = queue.filter((t) => t.id !== trackId);
         setQueue(nextQueue);
 
         if (currentTrack?.id === trackId) {
-            // The currently-playing track was deleted: stop playback and
-            // advance the pointer without auto-playing the next one.
             const next = idx !== -1 && idx < nextQueue.length ? nextQueue[idx] : null;
-            setCurrentTrack(next);
-            setCurrentIndex(next ? idx : null);
-            setIsPlaying(false);
-            setCurrentTime(0);
-            setDuration(0);
+            if (next) {
+                beginPlayback(next);
+                setCurrentIndex(idx);
+            } else {
+                setCurrentTrack(null);
+                setCurrentIndex(null);
+                setIsPlaying(false);
+                setCurrentTime(0);
+                setDuration(0);
+            }
         } else if (idx !== -1 && currentIndex !== null && idx < currentIndex) {
-            // A track earlier in the queue was removed — shift the pointer so
-            // the currently-playing track keeps its index.
             setCurrentIndex(currentIndex - 1);
         }
     };
 
+    // Fires once per completed seek; only a manual jump strictly past the midpoint counts.
+    const handleSeeked = () => {
+        const el = audioRef.current;
+        if (!el || !currentTrack || duration <= 0) return;
+        if (el.currentTime > duration / 2) {
+            report(currentTrack.id, "seek", el.currentTime);
+        }
+    };
+
+    // Natural completion: report `ended` for the current track, then advance.
+    const handleEnded = () => {
+        if (currentTrack) report(currentTrack.id, "ended");
+        playNext();
+    };
+
     return (
         <PlayerContext.Provider value={{
-            currentTrack, isPlaying, volume, currentTime, duration,
+            currentTrack, isPlaying, volume, currentTime, duration, playCountOverrides,
             playTrack, togglePlay: () => setIsPlaying(!isPlaying),
             setVolume: setVolumeState,
             seek: (time) => { if (audioRef.current) { audioRef.current.currentTime = time; setCurrentTime(time); } },
@@ -127,7 +183,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                     key={currentTrack.id}
                     ref={audioRef}
                     src={`/api/v1/tracks/${currentTrack.id}/stream`}
-                    onEnded={playNext}
+                    onEnded={handleEnded}
+                    onSeeked={handleSeeked}
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                     onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
                 />
@@ -135,4 +192,4 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             {children}
         </PlayerContext.Provider>
     );
-}
+}//
