@@ -3,6 +3,8 @@ import { deletePlaylist, getPlaylistTracks, removeTrackFromPlaylist, type Playli
 import { PlaylistCoverUpload, type PlaylistCoverUploadHandle } from './PlaylistCoverUpload';
 import { AddTracksModal } from './AddTracksModal';
 import { ConfirmDialog } from './ConfirmDialogue';
+import { usePlayer } from '../PlayerContext';
+import { PlayIcon, PauseIcon } from '../icons';
 
 interface Props {
     playlists: Playlist[];
@@ -19,6 +21,8 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const coverRefs = useRef<Record<string, PlaylistCoverUploadHandle | null>>({});
+    const [playingId, setPlayingId] = useState<string | null>(null);
+    const { playTrack, isPlaying } = usePlayer();
 
     useEffect(() => {
         if (!openMenuId) return;
@@ -52,6 +56,24 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
         setExpandedId(playlist.id);
         await loadTracks(playlist.id);
+    }
+
+    async function handlePlayPlaylist(playlist: Playlist) {
+        setPlayingId(playlist.id);
+        try {
+            const playlistTracks = await getPlaylistTracks(playlist.id);
+            if (playlistTracks.length === 0) {
+                setActionError('This playlist has no tracks yet.');
+                return;
+            }
+            setActionError(null);
+            playTrack(playlistTracks[0], playlistTracks);
+        } catch (err) {
+            console.error('Failed to play playlist:', err);
+            setActionError('Could not start the playlist.');
+        } finally {
+            setPlayingId(null);
+        }
     }
 
     async function handleRemoveTrack(playlistId: string, trackId: string) {
@@ -165,6 +187,18 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             ) : (
                                 <span className="playlist-cover-placeholder">🎵</span>
                             )}
+                            <button
+                                type="button"
+                                className="playlist-card__play"
+                                aria-label={isPlaying ? `Pause ${pl.name}` : `Play ${pl.name}`}
+                                disabled={playingId === pl.id}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePlayPlaylist(pl);
+                                }}
+                            >
+                                {isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+                            </button>
                         </div>
                         <h3 className="playlist-name">{pl.name}</h3>
                         <time className="playlist-date" dateTime={pl.created_at}>
