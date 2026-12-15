@@ -4,7 +4,7 @@ import type { Notice } from "../auth-context";
 import { deleteTrack, listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
-import { ConfirmDialog } from "../components/ConfirmDialogue";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
