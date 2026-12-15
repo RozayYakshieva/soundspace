@@ -190,3 +190,10 @@ export async function uploadTrackCover(trackId: string, file: File): Promise<Tra
         : {};
     throw new ApiError(response.status, errors);
 }
+
+export async function searchTracks(query: string, signal: AbortSignal): Promise<Track[]> {
+    const response = await request(`/api/v1/search?q=${encodeURIComponent(query)}`, 200, { signal });
+    const body = await readJson(response);
+    if (!Array.isArray(body) || !body.every(isTrack)) throw invalidResponse(response);
+    return body;
+}
