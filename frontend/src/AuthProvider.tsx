@@ -131,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api.register(email, name, password);
         setPrefillEmail(email);
         setAuthView("login");
-        setNotice({ kind: "success", text: "Аккаунт создан! Войдите, чтобы открыть библиотеку." });
+        setNotice({ kind: "success", text: "Account created! Sign in to open your library." });
     }
 
     async function signOut() {
@@ -140,14 +140,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         try {
             await api.logout();
-            endSession({ kind: "info", text: "Вы вышли из аккаунта." });
+            endSession({ kind: "info", text: "You have signed out." });
             authChannel.current?.postMessage(null);
         } catch (error) {
             if (error instanceof api.ApiError && error.status === 401) {
                 endSession({ kind: "danger", text: api.SIGN_IN_REQUIRED });
                 authChannel.current?.postMessage(null);
             } else {
-                setNotice({ kind: "danger", text: "Выйти из аккаунта не удалось." });
+                setNotice({ kind: "danger", text: "Could not sign out. Please try again." });
             }
         } finally {
             finishMutation();
