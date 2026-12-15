@@ -25,6 +25,17 @@ function formatDuration(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Map backend Russian cover errors to English UI text.
+function coverErrorText(err: unknown): string {
+    if (err instanceof ApiError) {
+        const raw = err.errors.image || err.errors.cover || err.message || "";
+        if (raw.includes("Неподдерживаемый формат")) return "Unsupported image format. Use JPG or PNG.";
+        if (raw.includes("превышает") || raw.includes("10")) return "Image size exceeds 10 MB.";
+        if (raw) return raw;
+    }
+    return "Cover upload failed. Please try again.";
+}
+
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
     const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
@@ -48,6 +59,28 @@ export default function LibraryPage() {
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
+    // Loaders: the FIRST statement is an await, so no setState runs synchronously
+    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
+    async function loadTracks() {
+        try {
+            const data = await listTracks(new AbortController().signal);
+            setTracks(data);
+        } catch (err) {
+            console.error("Failed to load tracks:", err);
+        } finally {
+            setIsLoadingTracks(false);
+        }
+    }
+
+    async function loadPlaylists() {
+        try {
+            setPlaylists(await getPlaylists());
+        } catch (err) {
+            console.error("Failed to load playlists:", err);
+        } finally {
+            setIsLoadingPlaylists(false);
+        }
+    }
     // Delete confirmation flow
     const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -88,6 +121,7 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
+        setIsLoadingTracks(true);          // event handler -> allowed to setState
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
@@ -96,6 +130,12 @@ export default function LibraryPage() {
         setPlaylists((prev) => [newPlaylist, ...prev]);
         setShowPlaylistForm(false);
         setNotice({ kind: "success", text: "Playlist created!" });
+    }
+
+    // Called by PlaylistList after a track is added/removed inside a playlist.
+    function handlePlaylistsChanged() {
+        setIsLoadingPlaylists(true);       // event handler -> allowed
+        loadPlaylists();
     }
 
     async function handleCoverChange(track: Track, file: File | null) {
@@ -110,10 +150,7 @@ export default function LibraryPage() {
             setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
             setNotice({ kind: "success", text: "Cover updated!" });
         } catch (err) {
-            const message = err instanceof ApiError
-                ? (err.errors.image || err.errors.cover || err.message)
-                : "Cover upload failed. Please try again.";
-            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+            setCoverErrors((prev) => ({ ...prev, [track.id]: coverErrorText(err) }));
         } finally {
             setCoverBusyId(null);
             const input = coverInputRefs.current[track.id];
@@ -199,48 +236,37 @@ export default function LibraryPage() {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
-                                        <div className="track-card__left">
-                                            <div className={`track-card__cover${isThisPlaying ? " is-playing" : ""}`}>
-                                                <TrackCover
-                                                    trackId={track.id}
-                                                    coverAvailable={track.cover_available}
-                                                    version={coverVersions[track.id] ?? 0}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    className="track-card__play"
-                                                    onClick={() => playTrack(track, tracks)}
-                                                    aria-label={isThisPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-                                                >
-                                                    {isThisPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
-                                                </button>
-                                            </div>
-                                            <div className="track-card__meta">
-                                                <div className="track-card__title">{track.title}</div>
-                                                <div className="track-card__author">
-                                                    {track.author}{track.genre && ` · ${track.genre}`}
-                                                </div>
-                                            </div>
+                                        <TrackCover
+                                            trackId={track.id}
+                                            coverAvailable={track.cover_available}
+                                            version={coverVersions[track.id] ?? 0}
+                                        />
+                                        <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
+                                            {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+                                        </button>
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{ fontWeight: 600, fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{track.title}</div>
+                                            <div style={{ color: "var(--muted)", fontSize: "13px" }}>{track.author}</div>
                                         </div>
-
-                                        <div className="track-card__right">
-                                            <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
-                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
-                                            <TrackActionsMenu
-                                                trackTitle={track.title}
-                                                onUploadCover={() => coverInputRefs.current[track.id]?.click()}
-                                                onDelete={() => setTrackToDelete(track)}
-                                                uploadDisabled={coverBusyId === track.id}
-                                            />
-                                            <input
-                                                ref={(el) => { coverInputRefs.current[track.id] = el; }}
-                                                type="file"
-                                                accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                                                style={{ display: "none" }}
-                                                onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
-                                            />
-                                        </div>
-
+                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
+                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
+                                        <button
+                                            type="button"
+                                            className="track-cover-btn"
+                                            disabled={coverBusyId === track.id}
+                                            aria-busy={coverBusyId === track.id}
+                                            title="Upload cover"
+                                            onClick={() => coverInputRefs.current[track.id]?.click()}
+                                        >
+                                            <UploadIcon size={16} />
+                                        </button>
+                                        <input
+                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                            type="file"
+                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                            style={{ display: "none" }}
+                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                        />
                                         {coverErrors[track.id] && (
                                             <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
                                         )}
@@ -256,7 +282,7 @@ export default function LibraryPage() {
                     {isLoadingPlaylists ? (
                         <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
                     ) : (
-                        <PlaylistList playlists={playlists} />
+                        <PlaylistList playlists={playlists} onChanged={handlePlaylistsChanged} />
                     )}
                 </section>
 
