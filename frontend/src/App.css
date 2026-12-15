@@ -978,9 +978,7 @@
   background: color-mix(in srgb, var(--violet) 14%, var(--surface-2));
   color: var(--violet-bright);
 }
-.track-card--row {
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
-}
+
 .track-cover-btn {
   display: grid;
   place-items: center;
@@ -1008,7 +1006,6 @@
   color: var(--rose);
 }
 
-/* ---------- delete confirmation ---------- */
 .track-card {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 }
@@ -1087,4 +1084,169 @@
 .btn--danger:hover:not(:disabled) {
   transform: translateY(-1px);
   filter: brightness(1.08);
+}
+
+/* ---------- track card row layout (issue #48) ---------- */
+.track-card--row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.track-card__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.track-card__cover {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+.track-card__cover .track-cover {
+  width: 100%;
+  height: 100%;
+}
+.track-card__play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--grad-primary);
+  color: var(--on-primary);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.15s, transform 0.15s;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.track-card__cover:hover .track-card__play,
+.track-card__cover.is-playing .track-card__play {
+  opacity: 1;
+  transform: scale(1);
+}
+.track-card__play:hover { filter: brightness(1.1); }
+
+.track-card__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.track-card__title {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-card__author {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-card__right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.track-card__duration {
+  color: var(--faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+  text-align: right;
+}
+.track-card__plays {
+  color: var(--faint);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 30px;
+}
+
+/* ---------- kebab actions menu ---------- */
+.track-menu {
+  position: relative;
+}
+.track-menu__trigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.track-menu__trigger:hover,
+.track-menu__trigger[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.track-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 184px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  animation: rise 0.15s ease both;
+}
+.track-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.track-menu__item svg { color: var(--muted); flex-shrink: 0; }
+.track-menu__item:hover { background: var(--surface-2); }
+.track-menu__item--danger { color: var(--rose); }
+.track-menu__item--danger svg { color: var(--rose); }
+.track-menu__item--danger:hover {
+  background: color-mix(in srgb, var(--rose) 12%, var(--surface));
+}
+
+@media (max-width: 640px) {
+  .track-card__plays { display: none; }
+  .track-card__right { gap: 12px; }
+}
+
+.track-menu__item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.track-menu__item:disabled:hover {
+  background: transparent;
 }

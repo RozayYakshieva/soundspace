@@ -192,3 +192,13 @@ export function TrashIcon({ size = 20 }: IconProps) {
         </svg>
     );
 }
+
+export function MoreIcon({ size = 20 }: IconProps) {
+    return (
+        <svg {...base(size)} fill="currentColor" stroke="none">
+            <circle cx="12" cy="5" r="1.6" />
+            <circle cx="12" cy="12" r="1.6" />
+            <circle cx="12" cy="19" r="1.6" />
+        </svg>
+    );
+}

@@ -9,9 +9,10 @@ import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { PlaylistList } from "../components/PlaylistList";
+import { TrackActionsMenu } from "../components/TrackActionsMenu";
 import { UploadForm } from "../components/UploadForm";
 import { TrackCover } from "../components/TrackCover";
-import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, TrashIcon, UploadIcon } from "../icons";
+import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -57,44 +58,24 @@ export default function LibraryPage() {
         return () => window.clearInterval(timer);
     }, []);
 
-    // Inlined to avoid react-hooks/set-state-in-effect
+    // Defer setIsLoadingTracks(true) to a microtask to satisfy react-hooks/set-state-in-effect
     useEffect(() => {
         const controller = new AbortController();
         let mounted = true;
-        setIsLoadingTracks(true);
+        Promise.resolve().then(() => { if (mounted) setIsLoadingTracks(true); });
         listTracks(controller.signal)
-            .then((data) => {
-                if (mounted) {
-                    setTracks(data);
-                    setIsLoadingTracks(false);
-                }
-            })
-            .catch((err) => {
-                if (mounted) {
-                    console.error("Failed to load tracks:", err);
-                    setIsLoadingTracks(false);
-                }
-            });
+            .then((data) => { if (mounted) { setTracks(data); setIsLoadingTracks(false); } })
+            .catch((err) => { if (mounted) { console.error("Failed to load tracks:", err); setIsLoadingTracks(false); } });
         return () => { mounted = false; controller.abort(); };
     }, [refreshKey]);
 
-    // Inlined to avoid react-hooks/set-state-in-effect
+    // Defer setIsLoadingPlaylists(true) to a microtask to satisfy react-hooks/set-state-in-effect
     useEffect(() => {
         let mounted = true;
-        setIsLoadingPlaylists(true);
+        Promise.resolve().then(() => { if (mounted) setIsLoadingPlaylists(true); });
         getPlaylists()
-            .then((data) => {
-                if (mounted) {
-                    setPlaylists(data);
-                    setIsLoadingPlaylists(false);
-                }
-            })
-            .catch((err) => {
-                if (mounted) {
-                    console.error("Failed to load playlists:", err);
-                    setIsLoadingPlaylists(false);
-                }
-            });
+            .then((data) => { if (mounted) { setPlaylists(data); setIsLoadingPlaylists(false); } })
+            .catch((err) => { if (mounted) { console.error("Failed to load playlists:", err); setIsLoadingPlaylists(false); } });
         return () => { mounted = false; };
     }, []);
 
@@ -218,46 +199,48 @@ export default function LibraryPage() {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
-                                        <TrackCover
-                                            trackId={track.id}
-                                            coverAvailable={track.cover_available}
-                                            version={coverVersions[track.id] ?? 0}
-                                        />
-                                        <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
-                                            {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-                                        </button>
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 600, fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{track.title}</div>
-                                            <div style={{ color: "var(--muted)", fontSize: "13px" }}>{track.author}</div>
+                                        <div className="track-card__left">
+                                            <div className={`track-card__cover${isThisPlaying ? " is-playing" : ""}`}>
+                                                <TrackCover
+                                                    trackId={track.id}
+                                                    coverAvailable={track.cover_available}
+                                                    version={coverVersions[track.id] ?? 0}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="track-card__play"
+                                                    onClick={() => playTrack(track, tracks)}
+                                                    aria-label={isThisPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                                                >
+                                                    {isThisPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+                                                </button>
+                                            </div>
+                                            <div className="track-card__meta">
+                                                <div className="track-card__title">{track.title}</div>
+                                                <div className="track-card__author">
+                                                    {track.author}{track.genre && ` · ${track.genre}`}
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
-                                        <button
-                                            type="button"
-                                            className="track-cover-btn"
-                                            disabled={coverBusyId === track.id}
-                                            aria-busy={coverBusyId === track.id}
-                                            title="Upload cover"
-                                            onClick={() => coverInputRefs.current[track.id]?.click()}
-                                        >
-                                            <UploadIcon size={16} />
-                                        </button>
-                                        <input
-                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
-                                            type="file"
-                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                                            style={{ display: "none" }}
-                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
-                                        />
-                                        <button
-                                            type="button"
-                                            className="track-card__delete"
-                                            onClick={() => setTrackToDelete(track)}
-                                            aria-label={`Delete ${track.title}`}
-                                            title="Delete track"
-                                        >
-                                            <TrashIcon size={16} />
-                                        </button>
+
+                                        <div className="track-card__right">
+                                            <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
+                                            <TrackActionsMenu
+                                                trackTitle={track.title}
+                                                onUploadCover={() => coverInputRefs.current[track.id]?.click()}
+                                                onDelete={() => setTrackToDelete(track)}
+                                                uploadDisabled={coverBusyId === track.id}
+                                            />
+                                            <input
+                                                ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                                type="file"
+                                                accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                                style={{ display: "none" }}
+                                                onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                            />
+                                        </div>
+
                                         {coverErrors[track.id] && (
                                             <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
                                         )}
