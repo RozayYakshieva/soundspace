@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
-import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
+import { deleteTrack, listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
+import { ConfirmDialog } from "../components/ConfirmDialogue";
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
+import { EditTrackDialog } from "../components/EditTrackDialogue";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { PlaylistList } from "../components/PlaylistList";
+import { TrackActionsMenu } from "../components/TrackActionsMenu";
 import { UploadForm } from "../components/UploadForm";
 import { TrackCover } from "../components/TrackCover";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
@@ -23,9 +26,20 @@ function formatDuration(seconds: number): string {
     return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Map backend Russian cover errors to English UI text.
+function coverErrorText(err: unknown): string {
+    if (err instanceof ApiError) {
+        const raw = err.errors.image || err.errors.cover || err.message || "";
+        if (raw.includes("Неподдерживаемый формат")) return "Unsupported image format. Use JPG or PNG.";
+        if (raw.includes("превышает") || raw.includes("10")) return "Image size exceeds 10 MB.";
+        if (raw) return raw;
+    }
+    return "Cover upload failed. Please try again.";
+}
+
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -46,9 +60,16 @@ export default function LibraryPage() {
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-    // Loaders at component scope (avoids react-hooks/set-state-in-effect)
+    // Delete confirmation flow
+    const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    // Edit metadata flow (genre + album title)
+    const [trackToEdit, setTrackToEdit] = useState<Track | null>(null);
+
+    // Loaders: the FIRST statement is an await, so no setState runs synchronously
+    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
     async function loadTracks() {
-        setIsLoadingTracks(true);
         try {
             const data = await listTracks(new AbortController().signal);
             setTracks(data);
@@ -60,7 +81,6 @@ export default function LibraryPage() {
     }
 
     async function loadPlaylists() {
-        setIsLoadingPlaylists(true);
         try {
             setPlaylists(await getPlaylists());
         } catch (err) {
@@ -78,6 +98,25 @@ export default function LibraryPage() {
 
     useEffect(() => { loadTracks(); }, [refreshKey]);
     useEffect(() => { loadPlaylists(); }, []);
+    // Defer loading setState to a microtask to satisfy react-hooks/set-state-in-effect
+    useEffect(() => {
+        const controller = new AbortController();
+        let mounted = true;
+        Promise.resolve().then(() => { if (mounted) setIsLoadingTracks(true); });
+        listTracks(controller.signal)
+            .then((data) => { if (mounted) { setTracks(data); setIsLoadingTracks(false); } })
+            .catch((err) => { if (mounted) { console.error("Failed to load tracks:", err); setIsLoadingTracks(false); } });
+        return () => { mounted = false; controller.abort(); };
+    }, [refreshKey]);
+
+    useEffect(() => {
+        let mounted = true;
+        Promise.resolve().then(() => { if (mounted) setIsLoadingPlaylists(true); });
+        getPlaylists()
+            .then((data) => { if (mounted) { setPlaylists(data); setIsLoadingPlaylists(false); } })
+            .catch((err) => { if (mounted) { console.error("Failed to load playlists:", err); setIsLoadingPlaylists(false); } });
+        return () => { mounted = false; };
+    }, []);
 
     if (!user) return null;
     const displayName = user.name ?? user.email.split("@")[0];
@@ -88,6 +127,7 @@ export default function LibraryPage() {
 
     function handleUploadSuccess() {
         setShowUpload(false);
+        setIsLoadingTracks(true);          // event handler -> allowed to setState
         setRefreshKey((k) => k + 1);
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
@@ -96,6 +136,12 @@ export default function LibraryPage() {
         setPlaylists((prev) => [newPlaylist, ...prev]);
         setShowPlaylistForm(false);
         setNotice({ kind: "success", text: "Playlist created!" });
+    }
+
+    // Called by PlaylistList after a track is added/removed inside a playlist.
+    function handlePlaylistsChanged() {
+        setIsLoadingPlaylists(true);       // event handler -> allowed
+        loadPlaylists();
     }
 
     async function handleCoverChange(track: Track, file: File | null) {
@@ -110,14 +156,43 @@ export default function LibraryPage() {
             setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
             setNotice({ kind: "success", text: "Cover updated!" });
         } catch (err) {
-            const message = err instanceof ApiError
-                ? (err.errors.image || err.errors.cover || err.message)
-                : "Cover upload failed. Please try again.";
-            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+            setCoverErrors((prev) => ({ ...prev, [track.id]: coverErrorText(err) }));
         } finally {
             setCoverBusyId(null);
             const input = coverInputRefs.current[track.id];
             if (input) input.value = "";
+        }
+    }
+
+    function handleMetadataSaved(updated: Track) {
+        setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        setTrackToEdit(null);
+        setNotice({ kind: "success", text: "Track details updated!" });
+    }
+
+    function closeDeleteDialog() {
+        if (isDeleting) return;
+        setTrackToDelete(null);
+    }
+
+    async function confirmDelete() {
+        const target = trackToDelete;
+        if (!target || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            await deleteTrack(target.id);
+            setTracks((prev) => prev.filter((t) => t.id !== target.id));
+            removeTrack(target.id);
+            setNotice({ kind: "success", text: `"${target.title}" was removed from your library.` });
+            setTrackToDelete(null);
+        } catch (err) {
+            setNotice({
+                kind: "danger",
+                text: err instanceof ApiError ? err.message : "Could not delete the track. Please try again.",
+            });
+            setTrackToDelete(null);
+        } finally {
+            setIsDeleting(false);
         }
     }
 
@@ -157,7 +232,7 @@ export default function LibraryPage() {
                 {showPlaylistForm && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Create a new playlist</h2>
-                        <CreatePlaylistForm onCreated={handlePlaylistCreated} />
+                        <CreatePlaylistForm onCreated={handlePlaylistCreated} onCancel={() => setShowPlaylistForm(false)} />
                     </div>
                 )}
 
@@ -173,37 +248,52 @@ export default function LibraryPage() {
                                 const isThisPlaying = currentTrack?.id === track.id && isPlaying;
                                 return (
                                     <li key={track.id} className="track-card track-card--row">
-                                        <TrackCover
-                                            trackId={track.id}
-                                            coverAvailable={track.cover_available}
-                                            version={coverVersions[track.id] ?? 0}
-                                        />
-                                        <button className="player__btn" style={{ width: "36px", height: "36px" }} onClick={() => playTrack(track, tracks)} aria-label={isThisPlaying ? "Pause" : "Play"} type="button">
-                                            {isThisPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-                                        </button>
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 600, fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{track.title}</div>
-                                            <div style={{ color: "var(--muted)", fontSize: "13px" }}>{track.author}</div>
+                                        <div className="track-card__left">
+                                            <div className={`track-card__cover${isThisPlaying ? " is-playing" : ""}`}>
+                                                <TrackCover
+                                                    trackId={track.id}
+                                                    coverAvailable={track.cover_available}
+                                                    version={coverVersions[track.id] ?? 0}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="track-card__play"
+                                                    onClick={() => playTrack(track, tracks)}
+                                                    aria-label={isThisPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                                                >
+                                                    {isThisPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+                                                </button>
+                                            </div>
+                                            <div className="track-card__meta">
+                                                <div className="track-card__title">{track.title}</div>
+                                                <div className="track-card__author">
+                                                    {track.author}{track.genre && ` · ${track.genre}`}
+                                                </div>
+                                                {track.album_title && (
+                                                    <div className="track-card__album">{track.album_title}</div>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", fontVariantNumeric: "tabular-nums", minWidth: "40px", textAlign: "right" }}>{formatDuration(track.duration_seconds)}</div>
-                                        <div style={{ color: "var(--faint)", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px", minWidth: "30px" }}><PlayIcon size={14} /> {track.play_count}</div>
-                                        <button
-                                            type="button"
-                                            className="track-cover-btn"
-                                            disabled={coverBusyId === track.id}
-                                            aria-busy={coverBusyId === track.id}
-                                            title="Upload cover"
-                                            onClick={() => coverInputRefs.current[track.id]?.click()}
-                                        >
-                                            <UploadIcon size={16} />
-                                        </button>
-                                        <input
-                                            ref={(el) => { coverInputRefs.current[track.id] = el; }}
-                                            type="file"
-                                            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                                            style={{ display: "none" }}
-                                            onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
-                                        />
+
+                                        <div className="track-card__right">
+                                            <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
+                                            <TrackActionsMenu
+                                                trackTitle={track.title}
+                                                onEdit={() => setTrackToEdit(track)}
+                                                onUploadCover={() => coverInputRefs.current[track.id]?.click()}
+                                                onDelete={() => setTrackToDelete(track)}
+                                                uploadDisabled={coverBusyId === track.id}
+                                            />
+                                            <input
+                                                ref={(el) => { coverInputRefs.current[track.id] = el; }}
+                                                type="file"
+                                                accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                                                style={{ display: "none" }}
+                                                onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
+                                            />
+                                        </div>
+
                                         {coverErrors[track.id] && (
                                             <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
                                         )}
@@ -219,7 +309,7 @@ export default function LibraryPage() {
                     {isLoadingPlaylists ? (
                         <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
                     ) : (
-                        <PlaylistList playlists={playlists} />
+                        <PlaylistList playlists={playlists} onChanged={handlePlaylistsChanged} />
                     )}
                 </section>
 
@@ -229,6 +319,25 @@ export default function LibraryPage() {
                     <article className="tile"><span className="tile__icon tile__icon--iris"><SearchIcon size={20} /></span><h3>Instant search</h3><p>Find music by track title or artist in an instant.</p></article>
                 </section>
             </main>
+
+            {trackToEdit && (
+                <EditTrackDialog
+                    track={trackToEdit}
+                    onClose={() => setTrackToEdit(null)}
+                    onSaved={handleMetadataSaved}
+                />
+            )}
+
+            {trackToDelete && (
+                <ConfirmDialog
+                    title="Delete this track?"
+                    message={`"${trackToDelete.title}" by ${trackToDelete.author} will be permanently removed from your library. This can't be undone.`}
+                    confirmLabel="Delete track"
+                    busy={isDeleting}
+                    onConfirm={confirmDelete}
+                    onCancel={closeDeleteDialog}
+                />
+            )}
         </div>
     );
 }
