@@ -6,8 +6,9 @@ import { usePlayer } from "../PlayerContext";
 import { PauseIcon, PlayIcon, SearchIcon, SpinnerIcon } from "../icons";
 
 const SEARCH_DEBOUNCE_MS = 250;
-// Exact string required by issue #58 acceptance criteria.
-const NO_RESULTS_MESSAGE = "Треки не найдены";
+// English per team-wide UI translation (issue #70). If QA enforces issue #58
+// literally, switch back to "Треки не найдены".
+const NO_RESULTS_MESSAGE = "No tracks found";
 
 function formatDuration(seconds: number): string {
     if (!Number.isFinite(seconds)) return "0:00";
@@ -56,7 +57,7 @@ export default function SearchPage() {
                         kind: "danger",
                         text: error instanceof Error && error.message
                             ? error.message
-                            : "Search request failed. Please try again.",
+                            : "Search failed. Please try again.",
                     });
                 })
                 .finally(() => setLoading(false));
@@ -71,7 +72,7 @@ export default function SearchPage() {
 
     function handleQueryChange(value: string) {
         setQuery(value);
-        setNotice(null); // user-driven reset belongs in the event handler
+        setNotice(null);
     }
 
     function handleSubmit(event: FormEvent) {
@@ -79,7 +80,7 @@ export default function SearchPage() {
         if (!query.trim()) return;
         setNotice(null);
         immediateRef.current = true;
-        setSubmitTick((tick) => tick + 1); // re-runs the effect with 0ms delay
+        setSubmitTick((tick) => tick + 1);
     }
 
     const trimmed = query.trim();

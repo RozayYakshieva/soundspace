@@ -14,7 +14,7 @@ export class ApiError extends Error {
     }
 }
 
-export const SIGN_IN_REQUIRED = "Требуется вход в систему";
+export const SIGN_IN_REQUIRED = "Sign-in required";
 const NETWORK_ERROR = "Could not reach the server. Please try again.";
 const INVALID_RESPONSE = "Unexpected response from the server. Please try again.";
 
