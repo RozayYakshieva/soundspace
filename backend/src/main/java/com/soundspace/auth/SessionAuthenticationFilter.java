@@ -1,5 +1,6 @@
 package com.soundspace.auth;
 
+import com.soundspace.logging.OperationLogContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -36,6 +37,7 @@ class SessionAuthenticationFilter extends OncePerRequestFilter {
                 var context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(session, null, List.of()));
                 SecurityContextHolder.setContext(context);
+                OperationLogContext.identifyUser(request, session.userId());
             });
         }
         chain.doFilter(request, response);

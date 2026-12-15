@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 class SessionService {
@@ -35,7 +36,7 @@ class SessionService {
         this.dummyPasswordHash = passwords.encode("unused-password");
     }
 
-    Optional<String> login(String email, String password) {
+    Optional<IssuedSession> login(String email, String password, Consumer<UUID> onCredentialsVerified) {
         if (email == null || password == null || email.isBlank() || email.indexOf('\0') >= 0) {
             return Optional.empty();
         }
@@ -46,9 +47,18 @@ class SessionService {
             return Optional.empty();
         }
 
+        UUID userId = account.get().id();
+        onCredentialsVerified.accept(userId);
         String token = tokens.newToken();
-        sessions.insert(hash(token), account.get().id(), clock.now().plus(LIFETIME));
-        return Optional.of(token);
+        sessions.insert(hash(token), userId, clock.now().plus(LIFETIME));
+        return Optional.of(new IssuedSession(userId, token));
+    }
+
+    record IssuedSession(UUID userId, String token) {
+        @Override
+        public String toString() {
+            return "IssuedSession[userId=" + userId + ", token=[redacted]]";
+        }
     }
 
     Optional<AuthenticatedSession> authenticate(String token) {

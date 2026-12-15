@@ -534,8 +534,6 @@
   transition: border-color 0.15s, transform 0.15s;
 }
 
-
-
 .empty {
   text-align: center;
   padding: 44px 0 12px;
@@ -663,7 +661,6 @@
   }
 }
 
-
 .app-layout {
   display: flex;
   min-height: 100vh;
@@ -742,6 +739,216 @@
   .sidebar__link span {
     display: none;
   }
+}
+
+/* ---------- player ---------- */
+.player {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+  padding: 12px 20px;
+  z-index: 100;
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.player__controls {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.player__btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: var(--grad-primary);
+  color: var(--on-primary);
+  cursor: pointer;
+  transition: transform 0.15s, filter 0.15s;
+  flex-shrink: 0;
+}
+.player__btn:hover {
+  transform: scale(1.05);
+  filter: brightness(1.1);
+}
+.player__btn:active {
+  transform: scale(0.95);
+}
+.player__info {
+  min-width: 0;
+  flex: 1;
+}
+.player__title {
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player__author {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- player progress ---------- */
+.player__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 400px;
+  margin-left: auto;
+}
+.player__time {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: center;
+}
+.player__slider {
+  flex: 1;
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  /* Dynamic gradient: filled part is violet, unfilled part is the border color */
+  background: linear-gradient(
+          to right,
+          var(--violet) 0%,
+          var(--violet) var(--progress, 0%),
+          var(--line) var(--progress, 0%),
+          var(--line) 100%
+  );
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+  transition: height 0.15s ease;
+}
+.player__slider:hover {
+  height: 8px;
+}
+
+/* Webkit (Chrome, Safari, Edge) Thumb Styling */
+.player__slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--on-primary);
+  border: 2px solid var(--violet);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  opacity: 0; /* Hidden by default for a clean look */
+  transition: opacity 0.15s, transform 0.1s;
+}
+.player__slider:hover::-webkit-slider-thumb {
+  opacity: 1;
+}
+.player__slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+/* Firefox Thumb Styling */
+.player__slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--on-primary);
+  border: 2px solid var(--violet);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.player__slider:hover::-moz-range-thumb {
+  opacity: 1;
+}
+.player__slider::-moz-range-thumb:hover {
+  transform: scale(1.2);
+}
+
+/* ---------- player navigation ---------- */
+.player__nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 16px;
+}
+.player__nav-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, transform 0.1s;
+}
+.player__nav-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.player__nav-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.player__nav-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- player volume ---------- */
+.player__volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  width: 110px;
+}
+.player__slider--volume {
+  height: 4px; /* Slightly thinner than the seek bar */
+}
+.player__slider--volume::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+.player__slider--volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+/* Hide volume on very small screens to prevent overflow */
+@media (max-width: 640px) {
+  .player__volume {
+    display: none;
+  }
+  .player__progress {
+    max-width: 100%;
+  }
+}
+
+/* ---------- create playlist form ---------- */
+.create-playlist-form .form-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.create-playlist-form .form-actions button {
+  flex: 1;
+  width: auto;
 
 }
 

@@ -8,8 +8,8 @@ export function PlaylistList({ playlists }: Props) {
     if (playlists.length === 0) {
         return (
             <div className="playlists-empty">
-                <p>У вас пока нет плейлистов.</p>
-                <p className="playlists-hint">Создайте первый — он появится здесь.</p>
+                <p>You don't have any playlists yet.</p>
+                <p className="playlists-hint">Create your first one — it will appear here.</p>
             </div>
         );
     }

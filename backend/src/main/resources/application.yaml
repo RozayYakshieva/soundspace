@@ -13,6 +13,19 @@ spring:
       max-file-size: 50MB
       max-request-size: 55MB
 
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    # Transport and container errors can print raw headers or exception messages outside the request MDC.
+    org.apache.catalina.core.ContainerBase: "OFF"
+    org.apache.coyote.http11.Http11Processor: "OFF"
+    org.apache.tomcat.util.http.parser.Cookie: "OFF"
+    org.apache.tomcat.util.http.Rfc6265CookieProcessor: "INFO"
+    # MVC, JDBC and audio diagnostics are sanitized by SafeDiagnosticFilter.
+    org.jaudiotagger: "WARN"
+
 storage:
   media-path: /app/media
 
