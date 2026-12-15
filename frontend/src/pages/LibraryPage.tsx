@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_LIFETIME_MS, useAuth } from "../auth-context";
 import type { Notice } from "../auth-context";
-import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
+import { deleteTrack, listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
+import { ConfirmDialog } from "../components/ConfirmDialogue";
 import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
 import { PlaylistList } from "../components/PlaylistList";
 import { UploadForm } from "../components/UploadForm";
 import { TrackCover } from "../components/TrackCover";
-import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
+import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, TrashIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -25,7 +26,7 @@ function formatDuration(seconds: number): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -46,30 +47,9 @@ export default function LibraryPage() {
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-    // Loaders live at component scope so setState is NOT called synchronously in the
-    // effect body (react-hooks/set-state-in-effect). The effect just calls them.
-    async function loadTracks() {
-        setIsLoadingTracks(true);
-        try {
-            const data = await listTracks(new AbortController().signal);
-            setTracks(data);
-        } catch (err) {
-            console.error("Failed to load tracks:", err);
-        } finally {
-            setIsLoadingTracks(false);
-        }
-    }
-
-    async function loadPlaylists() {
-        setIsLoadingPlaylists(true);
-        try {
-            setPlaylists(await getPlaylists());   // getPlaylists() takes NO arguments
-        } catch (err) {
-            console.error("Failed to load playlists:", err);
-        } finally {
-            setIsLoadingPlaylists(false);
-        }
-    }
+    // Delete confirmation flow
+    const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -77,8 +57,46 @@ export default function LibraryPage() {
         return () => window.clearInterval(timer);
     }, []);
 
-    useEffect(() => { loadTracks(); }, [refreshKey]);
-    useEffect(() => { loadPlaylists(); }, []);
+    // Inlined to avoid react-hooks/set-state-in-effect
+    useEffect(() => {
+        const controller = new AbortController();
+        let mounted = true;
+        setIsLoadingTracks(true);
+        listTracks(controller.signal)
+            .then((data) => {
+                if (mounted) {
+                    setTracks(data);
+                    setIsLoadingTracks(false);
+                }
+            })
+            .catch((err) => {
+                if (mounted) {
+                    console.error("Failed to load tracks:", err);
+                    setIsLoadingTracks(false);
+                }
+            });
+        return () => { mounted = false; controller.abort(); };
+    }, [refreshKey]);
+
+    // Inlined to avoid react-hooks/set-state-in-effect
+    useEffect(() => {
+        let mounted = true;
+        setIsLoadingPlaylists(true);
+        getPlaylists()
+            .then((data) => {
+                if (mounted) {
+                    setPlaylists(data);
+                    setIsLoadingPlaylists(false);
+                }
+            })
+            .catch((err) => {
+                if (mounted) {
+                    console.error("Failed to load playlists:", err);
+                    setIsLoadingPlaylists(false);
+                }
+            });
+        return () => { mounted = false; };
+    }, []);
 
     if (!user) return null;
     const displayName = user.name ?? user.email.split("@")[0];
@@ -119,6 +137,32 @@ export default function LibraryPage() {
             setCoverBusyId(null);
             const input = coverInputRefs.current[track.id];
             if (input) input.value = "";
+        }
+    }
+
+    function closeDeleteDialog() {
+        if (isDeleting) return;
+        setTrackToDelete(null);
+    }
+
+    async function confirmDelete() {
+        const target = trackToDelete;
+        if (!target || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            await deleteTrack(target.id);
+            setTracks((prev) => prev.filter((t) => t.id !== target.id));
+            removeTrack(target.id);
+            setNotice({ kind: "success", text: `"${target.title}" was removed from your library.` });
+            setTrackToDelete(null);
+        } catch (err) {
+            setNotice({
+                kind: "danger",
+                text: err instanceof ApiError ? err.message : "Could not delete the track. Please try again.",
+            });
+            setTrackToDelete(null);
+        } finally {
+            setIsDeleting(false);
         }
     }
 
@@ -205,6 +249,15 @@ export default function LibraryPage() {
                                             style={{ display: "none" }}
                                             onChange={(e) => handleCoverChange(track, e.target.files?.[0] ?? null)}
                                         />
+                                        <button
+                                            type="button"
+                                            className="track-card__delete"
+                                            onClick={() => setTrackToDelete(track)}
+                                            aria-label={`Delete ${track.title}`}
+                                            title="Delete track"
+                                        >
+                                            <TrashIcon size={16} />
+                                        </button>
                                         {coverErrors[track.id] && (
                                             <p className="track-cover-error" role="alert">{coverErrors[track.id]}</p>
                                         )}
@@ -230,6 +283,17 @@ export default function LibraryPage() {
                     <article className="tile"><span className="tile__icon tile__icon--iris"><SearchIcon size={20} /></span><h3>Instant search</h3><p>Find music by track title or artist in an instant.</p></article>
                 </section>
             </main>
+
+            {trackToDelete && (
+                <ConfirmDialog
+                    title="Delete this track?"
+                    message={`"${trackToDelete.title}" by ${trackToDelete.author} will be permanently removed from your library. This can't be undone.`}
+                    confirmLabel="Delete track"
+                    busy={isDeleting}
+                    onConfirm={confirmDelete}
+                    onCancel={closeDeleteDialog}
+                />
+            )}
         </div>
     );
 }

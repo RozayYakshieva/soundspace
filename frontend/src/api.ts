@@ -190,3 +190,7 @@ export async function uploadTrackCover(trackId: string, file: File): Promise<Tra
         : {};
     throw new ApiError(response.status, errors);
 }
+
+export async function deleteTrack(id: string): Promise<void> {
+    await request(`/api/v1/tracks/${id}`, 204, { method: "DELETE" });
+}
