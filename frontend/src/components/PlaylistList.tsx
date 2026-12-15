@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { getPlaylistTracks, removeTrackFromPlaylist, type Playlist } from '../api/playlists';
-import { PlaylistCoverUpload } from './PlaylistCoverUpload';
+import { useEffect, useRef, useState } from 'react';
+import { deletePlaylist, getPlaylistTracks, removeTrackFromPlaylist, type Playlist } from '../api/playlists';
+import { PlaylistCoverUpload, type PlaylistCoverUploadHandle } from './PlaylistCoverUpload';
 import { AddTracksModal } from './AddTracksModal';
 
 interface Props {
@@ -13,6 +13,21 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [tracks, setTracks] = useState<any[]>([]);
     const [loadingTracks, setLoadingTracks] = useState(false);
     const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
+    const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const coverRefs = useRef<Record<string, PlaylistCoverUploadHandle | null>>({});
+
+    useEffect(() => {
+        if (!openMenuId) return;
+        function handleClickOutside(e: MouseEvent) {
+            if (!(e.target as HTMLElement).closest('.playlist-menu')) {
+                setOpenMenuId(null);
+            }
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [openMenuId]);
 
     async function loadTracks(playlistId: string) {
         setLoadingTracks(true);
@@ -47,6 +62,28 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
+    async function handleDeletePlaylist(playlist: Playlist) {
+        const ok = window.confirm(`Delete playlist "${playlist.name}"?`);
+        if (!ok) return;
+
+        setOpenMenuId(null);
+        setDeletingId(playlist.id);
+        setActionError(null);
+        try {
+            await deletePlaylist(playlist.id);
+            if (expandedId === playlist.id) {
+                setExpandedId(null);
+                setTracks([]);
+            }
+            onChanged();
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Failed to delete playlist';
+            setActionError(msg);
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     if (playlists.length === 0) {
         return (
             <div className="playlists-empty">
@@ -58,9 +95,51 @@ export function PlaylistList({ playlists, onChanged }: Props) {
 
     return (
         <>
+            {actionError && <p className="cover-upload-error">{actionError}</p>}
             <ul className="playlists-grid">
                 {playlists.map((pl) => (
                     <li key={pl.id} className="playlist-card">
+                        <div className="playlist-menu">
+                            <button
+                                type="button"
+                                className="playlist-menu-btn"
+                                aria-label="Playlist actions"
+                                aria-expanded={openMenuId === pl.id}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenMenuId(openMenuId === pl.id ? null : pl.id);
+                                }}
+                            >
+                                ⋮
+                            </button>
+
+                            {openMenuId === pl.id && (
+                                <div
+                                    className="playlist-menu-dropdown"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <button
+                                        type="button"
+                                        className="playlist-menu-item"
+                                        onClick={() => {
+                                            setOpenMenuId(null);
+                                            coverRefs.current[pl.id]?.open();
+                                        }}
+                                    >
+                                        {pl.cover_available ? 'Change cover' : 'Upload cover'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="playlist-menu-item playlist-menu-item--danger"
+                                        onClick={() => handleDeletePlaylist(pl)}
+                                        disabled={deletingId === pl.id}
+                                    >
+                                        {deletingId === pl.id ? 'Deleting…' : 'Delete playlist'}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
                         <div
                             className="playlist-cover"
                             onClick={() => toggleExpand(pl)}
@@ -81,10 +160,6 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             {new Date(pl.created_at).toLocaleDateString('ru-RU')}
                         </time>
                         <div className="playlist-actions">
-                            <PlaylistCoverUpload
-                                playlistId={pl.id}
-                                onUploaded={onChanged}
-                            />
                             <button
                                 type="button"
                                 className="add-tracks-btn"
@@ -93,6 +168,14 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                                 Add tracks
                             </button>
                         </div>
+
+                        <PlaylistCoverUpload
+                            ref={(el) => { coverRefs.current[pl.id] = el; }}
+                            playlistId={pl.id}
+                            onUploaded={onChanged}
+                            hideButton
+                        />
+
                         {expandedId === pl.id && (
                             <div className="playlist-tracks">
                                 <h4 className="playlist-tracks-title">Tracks in playlist</h4>

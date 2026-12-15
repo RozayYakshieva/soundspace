@@ -23,7 +23,7 @@ export async function createPlaylist(name: string): Promise<Playlist> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
-        credentials: 'include',   // ← и вот это
+        credentials: 'include',
     });
 
     if (response.status === 422) {
@@ -39,6 +39,16 @@ export async function createPlaylist(name: string): Promise<Playlist> {
         throw new Error(`Failed to create playlist (${response.status})`);
     }
     return response.json();
+}
+
+export async function deletePlaylist(playlistId: string): Promise<void> {
+    const response = await fetch(`${BASE_URL}/playlists/${playlistId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    if (!response.ok) {
+        throw new Error(`Failed to delete playlist (${response.status})`);
+    }
 }
 
 // Обложки плейлистов
@@ -66,8 +76,7 @@ export function getPlaylistCoverUrl(playlistId: string): string {
     return `${BASE_URL}/playlists/${playlistId}/cover`;
 }
 
-//Треки в плейлисте
-
+// Треки в плейлисте
 export async function getPlaylistTracks(playlistId: string): Promise<Track[]> {
     const response = await fetch(`${BASE_URL}/playlists/${playlistId}/tracks`, {
         credentials: 'include',
