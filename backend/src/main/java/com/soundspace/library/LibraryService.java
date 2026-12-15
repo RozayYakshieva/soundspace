@@ -193,7 +193,8 @@ public class LibraryService {
         try {
             storage.delete(key);
         } catch (RuntimeException e) {
-            log.warn("Could not delete file: {}", key, e);
+            log.atWarn().addKeyValue("exception_type", e.getClass().getName())
+                    .log("Could not delete previous track cover");
         }
     }
 }
