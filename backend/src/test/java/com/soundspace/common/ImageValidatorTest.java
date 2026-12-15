@@ -46,16 +46,16 @@ class ImageValidatorTest {
         assertRejected(Reason.MISSING, () -> validator.validate(filename, 0, new byte[0]));
     }
 
-    // Граничные значения размера: 10 МБ = 10 000 000 байт
+    // Граничные значения размера: 10 МБ
     @ParameterizedTest
-    @ValueSource(longs = {1, 9_999_999L, 10_000_000L})
+    @ValueSource(longs = {1, 10_485_759L, 10_485_760L})
     void sizeWithinLimitIsAccepted(long size) {
         assertDoesNotThrow(() -> validator.validate("a.png", size, PNG));
     }
 
     @Test
     void sizeAboveLimitIsRejected() {
-        assertRejected(Reason.TOO_LARGE, () -> validator.validate("a.png", 10_000_001L, PNG));
+        assertRejected(Reason.TOO_LARGE, () -> validator.validate("a.png", 10_485_761L, PNG));
     }
 
     @ParameterizedTest
@@ -85,6 +85,6 @@ class ImageValidatorTest {
     @Test
     void checksAreAppliedInDocumentedOrder() {
         assertRejected(Reason.UNSUPPORTED_FORMAT, () -> validator.validate("a.gif", 20_000_000L, PNG));
-        assertRejected(Reason.TOO_LARGE, () -> validator.validate("a.png", 10_000_001L, new byte[0]));
+        assertRejected(Reason.TOO_LARGE, () -> validator.validate("a.png", 10_485_761L, new byte[0]));
     }
 }

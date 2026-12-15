@@ -9,7 +9,7 @@ public class TrackUploadValidator {
 
     static final int MAX_TITLE_LENGTH = 100;
     static final int MAX_AUTHOR_LENGTH = 50;
-    static final long MAX_AUDIO_BYTES = 50_000_000L;
+    static final long MAX_AUDIO_BYTES = 50L * 1024 * 1024;
 
     public ValidatedTrack validate(String title, String author, String filename, long fileSize) {
         String cleanTitle = clean(title);

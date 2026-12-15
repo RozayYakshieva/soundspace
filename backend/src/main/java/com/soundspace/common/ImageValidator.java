@@ -10,7 +10,7 @@ import java.io.IOException;
 @Component
 public class ImageValidator {
 
-    public static final long MAX_IMAGE_BYTES = 10_000_000L;
+    public static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
     private static final int IMAGE_HEAD_BYTES = 8;
 
     public static byte[] peekHeader(BufferedInputStream image) {
