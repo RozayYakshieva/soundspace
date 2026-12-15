@@ -140,7 +140,6 @@ export default function LibraryPage() {
 
     // Called by PlaylistList after a track is added/removed inside a playlist.
     function handlePlaylistsChanged() {
-        setIsLoadingPlaylists(true);       // event handler -> allowed
         loadPlaylists();
     }
 
