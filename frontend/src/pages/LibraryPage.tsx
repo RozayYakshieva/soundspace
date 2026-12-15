@@ -4,14 +4,14 @@ import type { Notice } from "../auth-context";
 import { listTracks, uploadTrackCover, ApiError, type Track } from "../api";
 import { getPlaylists, type Playlist } from "../api/playlists";
 import { usePlayer } from "../PlayerContext";
+import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
 import { Equalizer } from "../components/Equalizer";
 import { NoticeBanner } from "../components/NoticeBanner";
+import { PlaylistList } from "../components/PlaylistList";
 import { UploadForm } from "../components/UploadForm";
 import { TrackCover } from "../components/TrackCover";
 import { ListIcon, LogoutIcon, NoteIcon, PlayIcon, PauseIcon, SearchIcon, SpinnerIcon, UploadIcon } from "../icons";
 import './PlaylistsPage.css';
-import { CreatePlaylistForm } from "../components/CreatePlaylistForm";
-import { PlaylistsPage } from "./PlaylistsPage";
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
@@ -30,22 +30,23 @@ export default function LibraryPage() {
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const [showUpload, setShowUpload] = useState(false);
+    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
     const [notice, setNotice] = useState<Notice | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
+
     const [tracks, setTracks] = useState<Track[]>([]);
     const [isLoadingTracks, setIsLoadingTracks] = useState(true);
+    const [playlists, setPlaylists] = useState<Playlist[]>([]);
+    const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(true);
 
-    const [showPlaylistForm, setShowPlaylistForm] = useState(false);
-    const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
     // Cover upload state
     const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
     const [coverErrors, setCoverErrors] = useState<Record<string, string>>({});
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-    // Loaders live at component scope so setState is NOT called synchronously in the
-    // effect body (react-hooks/set-state-in-effect). The effect just calls them.
+    // Loaders at component scope (avoids react-hooks/set-state-in-effect)
     async function loadTracks() {
         setIsLoadingTracks(true);
         try {
@@ -61,7 +62,7 @@ export default function LibraryPage() {
     async function loadPlaylists() {
         setIsLoadingPlaylists(true);
         try {
-            setPlaylists(await getPlaylists());   // getPlaylists() takes NO arguments
+            setPlaylists(await getPlaylists());
         } catch (err) {
             console.error("Failed to load playlists:", err);
         } finally {
@@ -75,26 +76,15 @@ export default function LibraryPage() {
         return () => window.clearInterval(timer);
     }, []);
 
-    useEffect(() => {
-        const controller = new AbortController();
-        let mounted = true;
-        setIsLoadingTracks(true);
-        listTracks(controller.signal)
-            .then((data) => { if (mounted) { setTracks(data); setIsLoadingTracks(false); } })
-            .catch((err) => { if (mounted) { console.error("Failed to load tracks:", err); setIsLoadingTracks(false); } });
-        return () => { mounted = false; controller.abort(); };
-    }, [refreshKey]);
+    useEffect(() => { loadTracks(); }, [refreshKey]);
+    useEffect(() => { loadPlaylists(); }, []);
 
     if (!user) return null;
     const displayName = user.name ?? user.email.split("@")[0];
     const expiresAt = user.issuedAt + SESSION_LIFETIME_MS;
     const fraction = Math.max(0, Math.min(1, Math.max(0, expiresAt - now) / SESSION_LIFETIME_MS));
 
-    async function handleLogout() {
-        if (pending) return;
-        setPending(true);
-        await signOut();
-    }
+    async function handleLogout() { if (pending) return; setPending(true); await signOut(); }
 
     function handleUploadSuccess() {
         setShowUpload(false);
@@ -102,43 +92,34 @@ export default function LibraryPage() {
         setNotice({ kind: "success", text: "Track added to your library!" });
     }
 
-    const currentTrack = currentTrackIndex !== null ? tracks[currentTrackIndex] : null;
-
-    function handlePlayTrack(track: Track) {
-        const index = tracks.findIndex(t => t.id === track.id);
-        if (index !== -1) {
-            if (currentTrackIndex === index) {
-                setIsPlaying(!isPlaying);
-            } else {
-                setCurrentTrackIndex(index);
-                setIsPlaying(true);
-            }
-        }
+    function handlePlaylistCreated(newPlaylist: Playlist) {
+        setPlaylists((prev) => [newPlaylist, ...prev]);
+        setShowPlaylistForm(false);
+        setNotice({ kind: "success", text: "Playlist created!" });
     }
 
-    function handleNext() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex < tracks.length - 1) {
-            setCurrentTrackIndex(currentTrackIndex + 1);
-            setIsPlaying(true);
-        } else {
-            setIsPlaying(false);
+    async function handleCoverChange(track: Track, file: File | null) {
+        if (!file) return;
+        setCoverBusyId(track.id);
+        setCoverErrors((prev) => ({ ...prev, [track.id]: "" }));
+        try {
+            const updated = await uploadTrackCover(track.id, file);
+            setTracks((prev) => prev.map((t) =>
+                t.id === track.id ? { ...t, cover_available: updated.cover_available } : t,
+            ));
+            setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
+            setNotice({ kind: "success", text: "Cover updated!" });
+        } catch (err) {
+            const message = err instanceof ApiError
+                ? (err.errors.image || err.errors.cover || err.message)
+                : "Cover upload failed. Please try again.";
+            setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
+        } finally {
+            setCoverBusyId(null);
+            const input = coverInputRefs.current[track.id];
+            if (input) input.value = "";
         }
     }
-
-    function handlePrev() {
-        if (currentTrackIndex === null) return;
-        if (currentTrackIndex > 0) {
-            setCurrentTrackIndex(currentTrackIndex - 1);
-            setIsPlaying(true);
-        } else {
-            setIsPlaying(true);
-        }
-    }
-    const fraction = Math.max(0, Math.min(1, Math.max(0, expiresAt - now) / SESSION_LIFETIME_MS));
-
-    async function handleLogout() { if (pending) return; setPending(true); await signOut(); }
-    function handleUploadSuccess() { setShowUpload(false); setRefreshKey((k) => k + 1); setNotice({ kind: "success", text: "Track added to your library!" }); }
 
     return (
         <div className="lib">
@@ -169,20 +150,14 @@ export default function LibraryPage() {
                             <ListIcon size={18} />{showPlaylistForm ? "Hide playlist form" : "Create playlist"}
                         </button>
                     </div>
-                    <button type="button" className="btn btn--primary" style={{ width: "auto", margin: "0 auto" }} onClick={() => setShowUpload((v) => !v)}><UploadIcon size={18} />{showUpload ? "Hide upload form" : "Upload track"}</button>
                 </div>
+
                 {showUpload && <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}><h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Add a new track</h2><UploadForm key={refreshKey} onSuccess={handleUploadSuccess} /></div>}
 
                 {showPlaylistForm && (
                     <div className="card" style={{ maxWidth: 520, margin: "0 auto 24px" }}>
                         <h2 className="card__title" style={{ textAlign: "center", marginBottom: 20 }}>Create a new playlist</h2>
-                        <CreatePlaylistForm
-                            onCreated={() => {
-                                setShowPlaylistForm(false);
-                                setPlaylistRefreshKey((k) => k + 1);
-                            }}
-                            onCancel={() => setShowPlaylistForm(false)}
-                        />
+                        <CreatePlaylistForm onCreated={handlePlaylistCreated} />
                     </div>
                 )}
 
@@ -241,7 +216,11 @@ export default function LibraryPage() {
 
                 <section aria-labelledby="playlists-heading" style={{ marginTop: "40px" }}>
                     <h2 id="playlists-heading" style={{ fontSize: "20px", fontWeight: 700, marginBottom: "16px" }}>Your playlists</h2>
-                    <PlaylistsPage key={playlistRefreshKey} />
+                    {isLoadingPlaylists ? (
+                        <div style={{ display: "flex", justifyContent: "center", padding: "20px", color: "var(--muted)" }}><SpinnerIcon size={24} /><span style={{ marginLeft: "8px" }}>Loading playlists...</span></div>
+                    ) : (
+                        <PlaylistList playlists={playlists} />
+                    )}
                 </section>
 
                 <section className="tiles" aria-label="What SoundSpace offers" style={{ marginTop: "40px" }}>
