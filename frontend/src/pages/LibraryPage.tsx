@@ -110,9 +110,18 @@ export default function LibraryPage() {
             setCoverVersions((prev) => ({ ...prev, [track.id]: Date.now() }));
             setNotice({ kind: "success", text: "Cover updated!" });
         } catch (err) {
-            const message = err instanceof ApiError
-                ? (err.errors.image || err.errors.cover || err.message)
-                : "Cover upload failed. Please try again.";
+            let message = "Cover upload failed. Please try again.";
+            if (err instanceof ApiError) {
+                const raw = err.errors.image || err.errors.cover || err.message;
+                // Map backend Russian messages to English
+                if (raw.includes("Неподдерживаемый формат")) {
+                    message = "Unsupported image format. Use JPG or PNG.";
+                } else if (raw.includes("превышает 10")) {
+                    message = "Image size exceeds 10 MB.";
+                } else {
+                    message = raw;
+                }
+            }
             setCoverErrors((prev) => ({ ...prev, [track.id]: message }));
         } finally {
             setCoverBusyId(null);
