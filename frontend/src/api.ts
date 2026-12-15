@@ -97,6 +97,7 @@ export interface Track {
     title: string;
     author: string;
     genre: string | null;
+    album_title: string | null;
     duration_seconds: number;
     play_count: number;
     cover_available: boolean;
@@ -106,6 +107,7 @@ function isTrack(value: unknown): value is Track {
     return isObject(value) && typeof value.id === "string"
         && typeof value.title === "string" && typeof value.author === "string"
         && (value.genre === null || typeof value.genre === "string")
+        && (value.album_title === null || typeof value.album_title === "string")
         && typeof value.duration_seconds === "number" && Number.isFinite(value.duration_seconds)
         && typeof value.play_count === "number" && Number.isSafeInteger(value.play_count)
         && typeof value.cover_available === "boolean";
@@ -142,7 +144,6 @@ export async function uploadTrack(file: File, title: string, author: string): Pr
     const body: unknown = await response.json().catch(() => null);
     const errors = (body as { errors?: FieldErrors } | null)?.errors ?? {};
 
-    // Fallback if backend returns { error: "message" } instead of { errors: { field: "message" } }
     const mappedErrors: FieldErrors = {};
     if (Object.keys(errors).length === 0 && body && typeof body === "object" && "error" in body) {
         const raw = (body as { error: unknown }).error;
@@ -191,6 +192,36 @@ export async function uploadTrackCover(trackId: string, file: File): Promise<Tra
     throw new ApiError(response.status, errors);
 }
 
+// ---------- Track deletion (issue #48) ----------
+
 export async function deleteTrack(id: string): Promise<void> {
     await request(`/api/v1/tracks/${id}`, 204, { method: "DELETE" });
+}
+
+// ---------- Edit metadata: genre + album title (issues #50-#57, PATCH) ----------
+
+export async function updateTrackMetadata(
+    id: string,
+    fields: { genre?: string | null; album_title?: string | null },
+): Promise<Track> {
+    const response = await request(`/api/v1/tracks/${id}`, 200, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fields),
+    });
+    const body = await readJson(response);
+    if (!isTrack(body)) throw invalidResponse(response);
+    return body;
+}
+
+export async function reportPlay(
+    trackId: string,
+    payload: { playback_id: string; event: "ended" | "seek"; position_seconds?: number },
+): Promise<number> {
+    const response = await request(`/api/v1/tracks/${trackId}/plays`, 200, postJson(payload));
+    const body = await readJson(response);
+    if (!isObject(body) || typeof body.play_count !== "number" || !Number.isSafeInteger(body.play_count)) {
+        throw invalidResponse(response);
+    }
+    return body.play_count;
 }
