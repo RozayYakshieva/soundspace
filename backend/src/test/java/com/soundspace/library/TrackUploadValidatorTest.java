@@ -105,7 +105,7 @@ class TrackUploadValidatorTest {
 
     // F_Library_3: граничные значения размера файла
     @ParameterizedTest
-    @ValueSource(longs = {1, 49_999_999L, 50_000_000L})
+    @ValueSource(longs = {1, 52_428_799L, 52_428_800L})
     void sizeWithinLimitIsAccepted(long size) {
         assertDoesNotThrow(() -> validate("Song", "Artist", "a.mp3", size));
     }
@@ -113,7 +113,7 @@ class TrackUploadValidatorTest {
     @Test
     void sizeAboveLimitIsRejected() {
         assertRejected(FILE_TOO_LARGE, "Размер файла превышает 50 МБ",
-                () -> validate("Song", "Artist", "a.mp3", 50_000_001L));
+                () -> validate("Song", "Artist", "a.mp3", 52_428_801L));
     }
 
     @Test
