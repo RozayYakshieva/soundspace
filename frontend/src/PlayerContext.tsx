@@ -48,7 +48,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         if (audioRef.current) audioRef.current.volume = volume / 100;
-    }, [volume]);
+    }, [volume, currentTrack]);
 
     useEffect(() => {
         if (!audioRef.current) return;
