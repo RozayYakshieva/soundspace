@@ -30,10 +30,9 @@ export function EditTrackDialog({ track, onClose, onSaved }: EditTrackDialogProp
         e.preventDefault();
         if (submitting) return;
 
-        // Client-side guard mirrors the server's 50-char rule.
         if (genre.length > MAX_LEN || album.length > MAX_LEN) {
             setError(`Both fields must be ${MAX_LEN} characters or fewer.`);
-            return; // do NOT touch the persisted value
+            return;
         }
 
         setError(null);
@@ -45,9 +44,8 @@ export function EditTrackDialog({ track, onClose, onSaved }: EditTrackDialogProp
             });
             onSaved(updated);
         } catch (err) {
-            // Server rejected (e.g. >50 chars): keep the persisted value displayed.
             const message = err instanceof ApiError
-                ? (err.errors.genre || err.errors.album_title || err.message)
+                ? (err.errors.genre || err.errors.album_title || err.errors.general || err.message)
                 : "Could not save the changes. Please try again.";
             setError(message);
         } finally {
@@ -56,21 +54,13 @@ export function EditTrackDialog({ track, onClose, onSaved }: EditTrackDialogProp
     }
 
     return (
-        <div
-            className="confirm-backdrop"
-            onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
-        >
-            <div
-                className="confirm-dialog edit-dialog"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="edit-title"
-            >
+        <div className="confirm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}>
+            <div className="confirm-dialog edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
                 <h2 id="edit-title" className="confirm-dialog__title">Edit track details</h2>
                 <p className="edit-dialog__subtitle">{track.title} · {track.author}</p>
 
                 <form className="form" onSubmit={handleSubmit} noValidate>
-                    <div className={`field${error && (genre.length > MAX_LEN || album.length > MAX_LEN) ? " field--error" : ""}`}>
+                    <div className={`field${error ? " field--error" : ""}`}>
                         <label className="field__label" htmlFor="edit-genre">Genre</label>
                         <div className="field__box">
                             <input
@@ -87,7 +77,7 @@ export function EditTrackDialog({ track, onClose, onSaved }: EditTrackDialogProp
                         <span className="edit-dialog__count">{genre.length}/{MAX_LEN}</span>
                     </div>
 
-                    <div className={`field${error && (genre.length > MAX_LEN || album.length > MAX_LEN) ? " field--error" : ""}`}>
+                    <div className={`field${error ? " field--error" : ""}`}>
                         <label className="field__label" htmlFor="edit-album">Album title</label>
                         <div className="field__box">
                             <input
@@ -106,9 +96,7 @@ export function EditTrackDialog({ track, onClose, onSaved }: EditTrackDialogProp
                     {error && <p className="field__error" role="alert">{error}</p>}
 
                     <div className="confirm-dialog__actions">
-                        <button type="button" className="btn btn--ghost" onClick={onClose} disabled={submitting}>
-                            Cancel
-                        </button>
+                        <button type="button" className="btn btn--ghost" onClick={onClose} disabled={submitting}>Cancel</button>
                         <button type="submit" className="btn btn--primary" disabled={submitting} aria-busy={submitting}>
                             {submitting && <SpinnerIcon size={18} />}
                             {submitting ? "Saving…" : "Save changes"}

@@ -40,12 +40,8 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
 
         setIsUploading(true);
         try {
-            // Debug: log what we're sending
-            console.log("Uploading:", { fileName: file.name, fileSize: file.size, title, author });
-
             await uploadTrack(file, title.trim(), author.trim());
 
-            // Success → reset + close + notify
             setTitle("");
             setAuthor("");
             setFile(null);
@@ -55,7 +51,6 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
             if (fileInputRef.current) fileInputRef.current.value = "";
             onSuccess();
         } catch (err) {
-            console.error("Upload error:", err);
             if (err instanceof ApiError) {
                 if (err.status === 0) {
                     setFormError(err.errors.network || "Could not reach the server.");
@@ -63,7 +58,7 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                     const fieldErrs: Record<string, string> = {};
                     let banner = "";
                     for (const [key, message] of Object.entries(err.errors)) {
-                        if (key === "title" || key === "author" || key === "file") {
+                        if (key === "title" || key === "author" || key === "file" || key === "audio") {
                             fieldErrs[key] = message;
                         } else {
                             banner ||= message;
@@ -119,7 +114,7 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                 placeholder="Enter author name"
             />
 
-            <div className={`field ${errors.file ? "field--error" : ""}`} style={{ minWidth: 0 }}>
+            <div className={`field ${errors.file || errors.audio ? "field--error" : ""}`} style={{ minWidth: 0 }}>
                 <label className="field__label" htmlFor="track-file">Audio file</label>
                 <div className="field__box" style={{ display: "flex", gap: "8px", alignItems: "center", minWidth: 0 }}>
                     <button
@@ -152,8 +147,8 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                             maxWidth: "100%",
                         }}
                     >
-            {fileName || "No file chosen"}
-        </span>
+                        {fileName || "No file chosen"}
+                    </span>
                     <input
                         id="track-file"
                         type="file"
@@ -161,13 +156,13 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                         onChange={handleFileChange}
                         ref={fileInputRef}
                         style={{ display: "none" }}
-                        aria-invalid={errors.file ? true : undefined}
-                        aria-describedby={errors.file ? "track-file-error" : undefined}
+                        aria-invalid={errors.file || errors.audio ? true : undefined}
+                        aria-describedby={(errors.file || errors.audio) ? "track-file-error" : undefined}
                     />
                 </div>
-                {errors.file && (
+                {(errors.file || errors.audio) && (
                     <p className="field__error" id="track-file-error" role="alert">
-                        {errors.file}
+                        {errors.file || errors.audio}
                     </p>
                 )}
                 <p className="field__hint">Supported formats: MP3, WAV. Max size: 50 MB.</p>
@@ -175,13 +170,9 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
 
             <button type="submit" className="btn btn--primary" disabled={isUploading} aria-busy={isUploading}>
                 {isUploading ? (
-                    <>
-                        <SpinnerIcon size={18} /> Uploading…
-                    </>
+                    <><SpinnerIcon size={18} /> Uploading…</>
                 ) : (
-                    <>
-                        <UploadIcon size={18} /> Upload track
-                    </>
+                    <><UploadIcon size={18} /> Upload track</>
                 )}
             </button>
         </form>

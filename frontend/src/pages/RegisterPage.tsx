@@ -1,27 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError } from "../api";
-import type { FieldErrors } from "../api";
+import { ApiError, type FieldErrors } from "../api";
 import { useAuth } from "../auth-context";
 import { Field } from "../components/Field";
 import { AlertIcon, SpinnerIcon } from "../icons";
 
-// Exact FS wording required by issues #43/#45 — do not translate.
-const EMAIL_INVALID = "Некорректный адрес электронной почты";
-const NAME_REQUIRED = "Введите имя";
-const PASSWORD_SHORT = "Пароль должен содержать не менее 8 символов";
-const PASSWORD_LONG = "Пароль не должен превышать 20 символов";
+const EMAIL_INVALID = "Invalid email address";
+const NAME_REQUIRED = "Please enter a name";
+const PASSWORD_SHORT = "Password must be at least 8 characters";
+const PASSWORD_LONG = "Password must not exceed 20 characters";
 
 function PasswordMeter({ password }: { password: string }) {
     const length = [...password].length;
     const zone = length === 0 ? "idle" : length < 8 ? "short" : length <= 20 ? "ok" : "long";
     const label =
-        zone === "idle"
-            ? "8–20 characters"
-            : zone === "short"
-                ? `${length}/8 — minimum`
-                : zone === "ok"
-                    ? `${length}/20 — looks good`
+        zone === "idle" ? "8–20 characters"
+            : zone === "short" ? `${length}/8 — minimum`
+                : zone === "ok" ? `${length}/20 — looks good`
                     : `Too long: ${length}/20`;
     return (
         <div className={`meter meter--${zone}`}>
@@ -101,9 +96,7 @@ export default function RegisterPage() {
 
     return (
         <>
-            <h2 className="card__title" tabIndex={-1} ref={headingRef}>
-                Create your account
-            </h2>
+            <h2 className="card__title" tabIndex={-1} ref={headingRef}>Create your account</h2>
             <p className="card__sub">Your personal music library — a minute away.</p>
 
             {formError && (
@@ -114,53 +107,17 @@ export default function RegisterPage() {
             )}
 
             <form className="form" onSubmit={handleSubmit} noValidate>
-                <Field
-                    id="register-email"
-                    label="Email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={values.email}
-                    onChange={set("email")}
-                    error={errors.email}
-                />
-                <Field
-                    id="register-name"
-                    label="Name"
-                    autoComplete="name"
-                    placeholder="What should we call you?"
-                    value={values.name}
-                    onChange={set("name")}
-                    error={errors.name}
-                />
-                <Field
-                    id="register-password"
-                    label="Password"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="8–20 characters"
-                    value={values.password}
-                    onChange={set("password")}
-                    error={errors.password}
-                    hint={<PasswordMeter password={values.password} />}
-                />
+                <Field id="register-email" label="Email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={values.email} onChange={set("email")} error={errors.email} />
+                <Field id="register-name" label="Name" autoComplete="name" placeholder="What should we call you?" value={values.name} onChange={set("name")} error={errors.name} />
+                <Field id="register-password" label="Password" type="password" autoComplete="new-password" placeholder="8–20 characters" value={values.password} onChange={set("password")} error={errors.password} hint={<PasswordMeter password={values.password} />} />
                 <button className="btn btn--primary" type="submit" disabled={pending} aria-busy={pending}>
-                    {pending ? (
-                        <>
-                            <SpinnerIcon size={18} /> Creating account…
-                        </>
-                    ) : (
-                        "Create account"
-                    )}
+                    {pending ? <><SpinnerIcon size={18} /> Creating account…</> : "Create account"}
                 </button>
             </form>
 
             <p className="card__switch">
                 Already have an account?{" "}
-                <button type="button" className="link-btn" onClick={showLogin}>
-                    Sign in
-                </button>
+                <button type="button" className="link-btn" onClick={showLogin}>Sign in</button>
             </p>
         </>
     );

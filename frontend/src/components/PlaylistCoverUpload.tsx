@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { uploadPlaylistCover } from '../api/playlists';
+import { ApiError } from '../api';
 
 export interface PlaylistCoverUploadHandle {
     open: () => void;
@@ -41,7 +42,11 @@ export const PlaylistCoverUpload = forwardRef<PlaylistCoverUploadHandle, Props>(
                 await uploadPlaylistCover(playlistId, file);
                 onUploaded();
             } catch (err) {
-                setError(err instanceof Error ? err.message : 'Upload error');
+                if (err instanceof ApiError) {
+                    setError(err.errors.image || err.errors.general || err.message);
+                } else {
+                    setError(err instanceof Error ? err.message : 'Upload error');
+                }
             } finally {
                 setUploading(false);
                 if (fileInputRef.current) fileInputRef.current.value = '';
@@ -68,7 +73,7 @@ export const PlaylistCoverUpload = forwardRef<PlaylistCoverUploadHandle, Props>(
                         {uploading ? 'Uploading…' : 'Upload cover'}
                     </button>
                 )}
-                {error && <p className="cover-upload-error">{error}</p>}
+                {error && <p className="cover-upload-error" style={{ color: 'var(--danger)', fontSize: '14px', marginTop: '8px' }}>{error}</p>}
             </div>
         );
     }
