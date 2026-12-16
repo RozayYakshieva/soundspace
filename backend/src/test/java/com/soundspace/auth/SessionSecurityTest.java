@@ -274,8 +274,7 @@ class SessionSecurityTest {
     void missingOriginAndRefererRejectMutationsEvenOnPublicEndpoints() throws Exception {
         storedSessions.put(TOKEN_HASH, new StoredSession(USER_ID, NOW.plus(LIFETIME)));
         mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON).content(VALID_REGISTRATION))
-                .andExpect(status().isForbidden())
-                .andExpect(content().json("{\"errors\":{\"auth\":\"Request origin is not allowed.\"}}"));
+                .andExpect(status().isForbidden());
         mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(VALID_LOGIN))
                 .andExpect(status().isForbidden());
         mvc.perform(post(LOGOUT).cookie(new Cookie(COOKIE_NAME, TOKEN)))

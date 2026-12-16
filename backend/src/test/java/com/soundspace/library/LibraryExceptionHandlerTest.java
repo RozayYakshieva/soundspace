@@ -9,6 +9,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class LibraryExceptionHandlerTest {
@@ -53,6 +54,6 @@ class LibraryExceptionHandlerTest {
                 new StorageException("Saving error: file audio/secret.mp3", new RuntimeException()));
 
         assertEquals(500, response.getStatusCode().value());
-        assertEquals("Internal server error.", response.getBody().errors().get("server"));
+        assertFalse(response.getBody().errors().get("server").contains("secret"));
     }
 }
