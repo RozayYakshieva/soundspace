@@ -30,7 +30,7 @@ function invalidResponse(response: Response) {
     return new ApiError(response.status, { response: INVALID_RESPONSE });
 }
 
-async function request(path: string, expectedStatus: number, init: RequestInit = {}): Promise<Response> {
+export async function request(path: string, expectedStatus: number, init: RequestInit = {}): Promise<Response> {
     let response: Response;
     try {
         response = await fetch(path, {
@@ -48,12 +48,28 @@ async function request(path: string, expectedStatus: number, init: RequestInit =
     if (response.ok) throw invalidResponse(response);
 
     const body = await readJson(response);
-    const errors = isObject(body) && isObject(body.errors)
-        ? Object.fromEntries(
-            Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-        )
-        : {};
-    throw new ApiError(response.status, errors);
+
+    // Robust error extraction
+    let extractedErrors: FieldErrors = {};
+    if (body && typeof body === "object") {
+        if ("errors" in body && typeof body.errors === "object" && body.errors !== null) {
+            extractedErrors = Object.fromEntries(
+                Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+            );
+        } else if ("message" in body && typeof body.message === "string") {
+            extractedErrors = { general: body.message };
+        } else if ("detail" in body && typeof body.detail === "string") {
+            extractedErrors = { general: body.detail };
+        } else if ("error" in body && typeof body.error === "string") {
+            extractedErrors = { general: body.error };
+        }
+    }
+
+    if (Object.keys(extractedErrors).length === 0) {
+        extractedErrors = { general: `Request failed with status ${response.status}` };
+    }
+
+    throw new ApiError(response.status, extractedErrors);
 }
 
 function postJson(body: object): RequestInit {
@@ -142,21 +158,26 @@ export async function uploadTrack(file: File, title: string, author: string): Pr
     }
 
     const body: unknown = await response.json().catch(() => null);
-    const errors = (body as { errors?: FieldErrors } | null)?.errors ?? {};
+    let extractedErrors: FieldErrors = {};
 
-    // Fallback if backend returns { error: "message" } instead of { errors: { field: "message" } }
-    const mappedErrors: FieldErrors = {};
-    if (Object.keys(errors).length === 0 && body && typeof body === "object" && "error" in body) {
-        const raw = (body as { error: unknown }).error;
-        mappedErrors.file = typeof raw === "string" ? raw : String(raw);
-    } else {
-        Object.assign(mappedErrors, errors);
+    if (body && typeof body === "object") {
+        if ("errors" in body && typeof body.errors === "object" && body.errors !== null) {
+            extractedErrors = Object.fromEntries(
+                Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+            );
+        } else if ("message" in body && typeof body.message === "string") {
+            extractedErrors = { file: body.message };
+        } else if ("detail" in body && typeof body.detail === "string") {
+            extractedErrors = { file: body.detail };
+        }
     }
 
-    throw new ApiError(response.status, mappedErrors);
-}
+    if (Object.keys(extractedErrors).length === 0) {
+        extractedErrors = { file: `Upload failed with status ${response.status}` };
+    }
 
-// ---------- Cover upload (issue #14, API from #49) ----------
+    throw new ApiError(response.status, extractedErrors);
+}
 
 export function trackCoverUrl(trackId: string, version: number | string = 0): string {
     const base = `/api/v1/tracks/${trackId}/cover`;
@@ -185,21 +206,26 @@ export async function uploadTrackCover(trackId: string, file: File): Promise<Tra
     }
 
     const body = await readJson(response);
-    const errors = isObject(body) && isObject(body.errors)
-        ? Object.fromEntries(
-            Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-        )
-        : {};
-    throw new ApiError(response.status, errors);
-}
+    let extractedErrors: FieldErrors = {};
+    if (body && typeof body === "object") {
+        if ("errors" in body && typeof body.errors === "object" && body.errors !== null) {
+            extractedErrors = Object.fromEntries(
+                Object.entries(body.errors).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+            );
+        } else if ("message" in body && typeof body.message === "string") {
+            extractedErrors = { image: body.message };
+        }
+    }
+    if (Object.keys(extractedErrors).length === 0) {
+        extractedErrors = { image: `Upload failed with status ${response.status}` };
+    }
 
-// ---------- Track deletion (issue #48) ----------
+    throw new ApiError(response.status, extractedErrors);
+}
 
 export async function deleteTrack(id: string): Promise<void> {
     await request(`/api/v1/tracks/${id}`, 204, { method: "DELETE" });
 }
-
-// ---------- Edit metadata: genre + album title (issues #50-#57, PATCH) ----------
 
 export async function updateTrackMetadata(
     id: string,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPlaylist, uploadPlaylistCover, type Playlist } from '../api/playlists';
+import { ApiError } from '../api';
 
 interface Props {
     onCreated: (playlist: Playlist) => void;
@@ -42,15 +43,12 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
     function handleCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
         if (!file) return;
-
         setError(null);
-
         if (!VALID_TYPES.includes(file.type) || file.size > MAX_SIZE) {
             setError('Unsupported image format or size');
             if (fileInputRef.current) fileInputRef.current.value = '';
             return;
         }
-
         setCoverFile(file);
     }
 
@@ -85,7 +83,11 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
             setCreatedPlaylist(null);
             if (fileInputRef.current) fileInputRef.current.value = '';
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Unknown error');
+            if (err instanceof ApiError) {
+                setError(err.errors.name || err.errors.image || err.errors.general || err.message);
+            } else {
+                setError(err instanceof Error ? err.message : 'Unknown error');
+            }
         } finally {
             setSubmitting(false);
         }
@@ -104,12 +106,7 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
                 disabled={submitting}
                 aria-invalid={Boolean(nameError && (touched || submitted))}
             />
-            {trimmed.length > 100 && (
-                <p className="field__error">Maximum length is 100 characters</p>
-            )}
-            {(touched || submitted) && trimmed.length === 0 && (
-                <p className="field__error">Playlist name is required</p>
-            )}
+            {(touched || submitted) && nameError && <p className="field__error">{nameError}</p>}
             <p className="form-hint">Maximum 100 characters</p>
 
             <div className="create-playlist-cover">
@@ -124,53 +121,26 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
                 />
                 <div className="create-playlist-cover__row">
                     {coverPreview && (
-                        <img
-                            src={coverPreview}
-                            alt="Playlist cover preview"
-                            className="create-playlist-cover__preview"
-                        />
+                        <img src={coverPreview} alt="Playlist cover preview" className="create-playlist-cover__preview" />
                     )}
                     <div className="create-playlist-cover__controls">
-                        <button
-                            type="button"
-                            className="cover-upload-btn"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={submitting}
-                        >
+                        <button type="button" className="cover-upload-btn" onClick={() => fileInputRef.current?.click()} disabled={submitting}>
                             {coverFile ? 'Change cover' : 'Choose cover'}
                         </button>
                         {coverFile && (
-                            <button
-                                type="button"
-                                className="cover-remove-btn"
-                                onClick={handleRemoveCover}
-                                disabled={submitting}
-                            >
-                                Remove
-                            </button>
+                            <button type="button" className="cover-remove-btn" onClick={handleRemoveCover} disabled={submitting}>Remove</button>
                         )}
                     </div>
                 </div>
             </div>
 
-            {error && <p className="form-error">{error}</p>}
+            {error && <p className="form-error" style={{ color: 'var(--danger)', fontSize: '14px' }}>{error}</p>}
             <div className="form-actions">
-                <button
-                    type="submit"
-                    className="form-button"
-                    disabled={submitting}
-                >
+                <button type="submit" className="form-button" disabled={submitting}>
                     {submitting ? 'Creating…' : 'Create playlist'}
                 </button>
                 {onCancel && (
-                    <button
-                        type="button"
-                        className="form-button form-button--ghost"
-                        onClick={onCancel}
-                        disabled={submitting}
-                    >
-                        Cancel
-                    </button>
+                    <button type="button" className="form-button form-button--ghost" onClick={onCancel} disabled={submitting}>Cancel</button>
                 )}
             </div>
         </form>

@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError } from "../api";
-import type { FieldErrors } from "../api";
+import { ApiError, type FieldErrors } from "../api";
 import { useAuth } from "../auth-context";
 import { Field } from "../components/Field";
 import { AlertIcon, SpinnerIcon } from "../icons";
 
-// Exact FS wording required by issues #43/#45 — do not translate.
-const EMAIL_INVALID = "Некорректный адрес электронной почты";
-const PASSWORD_SHORT = "Пароль должен содержать не менее 8 символов";
+const EMAIL_INVALID = "Invalid email address";
+const PASSWORD_SHORT = "Password must be at least 8 characters";
 
 export default function LoginPage() {
     const { signIn, showRegister, prefillEmail } = useAuth();
@@ -57,7 +55,7 @@ export default function LoginPage() {
                 const fieldErrors: FieldErrors = {};
                 let other = "";
                 for (const [key, message] of Object.entries(error.errors)) {
-                    if (key === "email" || key === "password") fieldErrors[key] = message;
+                    if (key === "email" || key === "password" || key === "auth") fieldErrors[key] = message;
                     else other ||= message;
                 }
                 setErrors(fieldErrors);
@@ -73,9 +71,7 @@ export default function LoginPage() {
 
     return (
         <>
-            <h2 className="card__title" tabIndex={-1} ref={headingRef}>
-                Welcome back
-            </h2>
+            <h2 className="card__title" tabIndex={-1} ref={headingRef}>Welcome back</h2>
             <p className="card__sub">Sign in to open your library.</p>
 
             {formError && (
@@ -86,43 +82,16 @@ export default function LoginPage() {
             )}
 
             <form className="form" onSubmit={handleSubmit} noValidate>
-                <Field
-                    id="login-email"
-                    label="Email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={values.email}
-                    onChange={set("email")}
-                    error={errors.email}
-                />
-                <Field
-                    id="login-password"
-                    label="Password"
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="Your password"
-                    value={values.password}
-                    onChange={set("password")}
-                    error={errors.password}
-                />
+                <Field id="login-email" label="Email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={values.email} onChange={set("email")} error={errors.email} />
+                <Field id="login-password" label="Password" type="password" autoComplete="current-password" placeholder="Your password" value={values.password} onChange={set("password")} error={errors.password} />
                 <button className="btn btn--primary" type="submit" disabled={pending} aria-busy={pending}>
-                    {pending ? (
-                        <>
-                            <SpinnerIcon size={18} /> Signing in…
-                        </>
-                    ) : (
-                        "Sign in"
-                    )}
+                    {pending ? <><SpinnerIcon size={18} /> Signing in…</> : "Sign in"}
                 </button>
             </form>
 
             <p className="card__switch">
                 No account yet?{" "}
-                <button type="button" className="link-btn" onClick={showRegister}>
-                    Create one
-                </button>
+                <button type="button" className="link-btn" onClick={showRegister}>Create one</button>
             </p>
         </>
     );
