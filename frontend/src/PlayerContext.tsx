@@ -8,7 +8,7 @@ interface PlayerContextType {
     currentTime: number;
     duration: number;
     playCountOverrides: Record<string, number>;
-    playTrack: (track: Track, trackList?: Track[]) => void;
+    playTrack: (track: Track, trackList?: Track[], playlistId?: string) => void;
     togglePlay: () => void;
     setVolume: (vol: number) => void;
     seek: (time: number) => void;
@@ -17,6 +17,7 @@ interface PlayerContextType {
     removeTrack: (trackId: string) => void;
     hasNext: boolean;
     hasPrev: boolean;
+    currentPlaylistId: string | null;
 }
 
 const PlayerContext = createContext<PlayerContextType | null>(null);
@@ -37,6 +38,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     const [queue, setQueue] = useState<Track[]>([]);
     const [currentIndex, setCurrentIndex] = useState<number | null>(null);
+    const [currentPlaylistId, setCurrentPlaylistId] = useState<string | null>(null);
 
     // Latest server play_count per track, so the library rows update live (F_Library_18).
     const [playCountOverrides, setPlayCountOverrides] = useState<Record<string, number>>({});
@@ -90,7 +92,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setCurrentTime(0);
     };
 
-    const playTrack = (track: Track, trackList?: Track[]) => {
+    const playTrack = (track: Track, trackList?: Track[], playlistId?: string) => {
+        setCurrentPlaylistId(playlistId || null);
+
         if (trackList) {
             setQueue(trackList);
             const idx = trackList.findIndex((t) => t.id === track.id);
@@ -98,7 +102,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
 
         if (currentTrack?.id === track.id) {
-            setIsPlaying(!isPlaying); // pause/resume reuses the same playback_id
+            setIsPlaying(!isPlaying);
         } else {
             beginPlayback(track);
         }
@@ -176,7 +180,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             seek: (time) => { if (audioRef.current) { audioRef.current.currentTime = time; setCurrentTime(time); } },
             playNext, playPrev, removeTrack,
             hasNext: currentIndex !== null && currentIndex < queue.length - 1,
-            hasPrev: currentIndex !== null && currentIndex > 0
+            hasPrev: currentIndex !== null && currentIndex > 0,
+            currentPlaylistId
         }}>
             {currentTrack && (
                 <audio
