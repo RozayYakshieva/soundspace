@@ -81,10 +81,10 @@ class PlaylistService {
 
         var membership = playlists.membershipStatus(playlistId, trackId);
         if (membership.isAlreadyAdded()) {
-            throw new ConflictException("track_id", "Трек уже добавлен");
+            throw new ConflictException("track_id", "Track already added.");
         }
         if (membership.getTrackCount() >= MAX_TRACKS) {
-            throw new ConflictException("playlist", "В плейлисте не может быть больше 100 треков");
+            throw new ConflictException("playlist", "A playlist cannot contain more than 100 tracks.");
         }
         long position = Math.incrementExact(membership.getLastPosition());
         if (playlists.addMembership(playlistId, trackId, position) == 0) {
@@ -98,7 +98,7 @@ class PlaylistService {
         UUID ownerId = currentUser.userId();
         requireOwnedPlaylist(playlists.findForUpdate(playlistId), ownerId);
         if (playlists.removeMembership(playlistId, trackId) == 0) {
-            throw new NotFoundException("track_id", "Трек не найден в плейлисте");
+            throw new NotFoundException("track_id", "Track not found in this playlist.");
         }
     }
 
@@ -136,7 +136,7 @@ class PlaylistService {
         Playlist playlist = requireOwnedPlaylist(playlists.findForCoverRead(playlistId), ownerId);
         String key = playlist.coverKey();
         if (key == null) {
-            throw new NotFoundException("cover", "Обложка не найдена");
+            throw new NotFoundException("cover", "Cover image not found.");
         }
         ImageFormat format = ImageFormat.fromFilename(key)
                 .orElseThrow(() -> new StorageException("Unknown playlist cover format: " + key, null));
@@ -171,9 +171,9 @@ class PlaylistService {
     }
 
     private Playlist requireOwnedPlaylist(Optional<Playlist> candidate, UUID ownerId) {
-        Playlist playlist = candidate.orElseThrow(() -> new NotFoundException("playlist", "Плейлист не найден"));
+        Playlist playlist = candidate.orElseThrow(() -> new NotFoundException("playlist", "Playlist not found."));
         if (!playlist.ownerId().equals(ownerId)) {
-            throw new ForbiddenException("playlist", "Нет доступа к плейлисту");
+            throw new ForbiddenException("playlist", "You do not have access to this playlist.");
         }
         return playlist;
     }

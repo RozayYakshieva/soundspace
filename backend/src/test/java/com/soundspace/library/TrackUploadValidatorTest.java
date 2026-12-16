@@ -36,7 +36,7 @@ class TrackUploadValidatorTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\t", "\u00A0\u00A0", " \u00A0\t", "\u202F\u2007"})
     void blankTitleIsRejected(String title) {
-        assertRejected(INVALID_FIELD, "Укажите название трека",
+        assertRejected(INVALID_FIELD, "Enter a track title.",
                 () -> validate(title, "Artist", "a.mp3", 1000));
     }
 
@@ -55,7 +55,7 @@ class TrackUploadValidatorTest {
 
     @Test
     void titleOf101CharsIsRejected() {
-        assertRejected(INVALID_FIELD, "Название не должно превышать 100 символов",
+        assertRejected(INVALID_FIELD, "Track title must be 100 characters or fewer.",
                 () -> validate("a".repeat(101), "Artist", "a.mp3", 1000));
     }
 
@@ -64,7 +64,7 @@ class TrackUploadValidatorTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\u00A0\u00A0", " \u00A0\t", "\u202F\u2007"})
     void blankAuthorIsRejected(String author) {
-        assertRejected(INVALID_FIELD, "Укажите автора трека",
+        assertRejected(INVALID_FIELD, "Enter the track author.",
                 () -> validate("Song", author, "a.mp3", 1000));
     }
 
@@ -76,7 +76,7 @@ class TrackUploadValidatorTest {
 
     @Test
     void authorOf51CharsIsRejected() {
-        assertRejected(INVALID_FIELD, "Имя автора не должно превышать 50 символов",
+        assertRejected(INVALID_FIELD, "Track author must be 50 characters or fewer.",
                 () -> validate("Song", "a".repeat(51), "a.mp3", 1000));
     }
 
@@ -91,7 +91,7 @@ class TrackUploadValidatorTest {
     @ParameterizedTest
     @ValueSource(strings = {"a.flac", "a.txt", "a", "a.mp3.exe"})
     void unsupportedFormatsAreRejected(String filename) {
-        assertRejected(UNSUPPORTED_FORMAT, "Неподдерживаемый формат файла",
+        assertRejected(UNSUPPORTED_FORMAT, "Unsupported audio file format.",
                 () -> validate("Song", "Artist", filename, 1000));
     }
 
@@ -99,7 +99,7 @@ class TrackUploadValidatorTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void missingFileIsRejectedAsInvalidField(String filename) {
-        assertRejected(INVALID_FIELD, "Выберите аудиофайл",
+        assertRejected(INVALID_FIELD, "Select an audio file.",
                 () -> validate("Song", "Artist", filename, 0));
     }
 
@@ -112,13 +112,13 @@ class TrackUploadValidatorTest {
 
     @Test
     void sizeAboveLimitIsRejected() {
-        assertRejected(FILE_TOO_LARGE, "Размер файла превышает 50 МБ",
+        assertRejected(FILE_TOO_LARGE, "Audio file size exceeds 50 MB.",
                 () -> validate("Song", "Artist", "a.mp3", 52_428_801L));
     }
 
     @Test
     void emptyFileIsRejected() {
-        assertRejected(INVALID_FIELD, "Файл пуст",
+        assertRejected(INVALID_FIELD, "The file is empty.",
                 () -> validate("Song", "Artist", "a.mp3", 0));
     }
 }

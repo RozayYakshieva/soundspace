@@ -23,7 +23,7 @@ class LibraryExceptionHandlerTest {
                 new MockHttpServletRequest("POST", "/api/v1/tracks"));
 
         assertEquals(413, response.getStatusCode().value());
-        assertEquals("Размер файла превышает 50 МБ", response.getBody().errors().get("audio"));
+        assertEquals("Audio file size exceeds 50 MB.", response.getBody().errors().get("audio"));
     }
 
     @Test
@@ -33,7 +33,7 @@ class LibraryExceptionHandlerTest {
                 new MockHttpServletRequest("PUT", "/api/v1/tracks/22222222-2222-2222-2222-222222222222/cover"));
 
         assertEquals(413, response.getStatusCode().value());
-        assertEquals("Размер изображения превышает 10 МБ", response.getBody().errors().get("image"));
+        assertEquals("Image size exceeds 10 MB.", response.getBody().errors().get("image"));
         assertNull(response.getBody().errors().get("audio"));
     }
 

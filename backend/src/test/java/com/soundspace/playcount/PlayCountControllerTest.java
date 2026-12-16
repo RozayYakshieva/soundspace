@@ -72,12 +72,12 @@ class PlayCountControllerTest {
     void validationErrorIs422WithFieldName() throws Exception {
         when(service.countOnce(any(), any(), any(), any(), any()))
                 .thenThrow(new ValidationException(ValidationException.Kind.INVALID_FIELD,
-                        "event", "Неизвестное событие прослушивания"));
+                        "event", "Unrecognized playback event."));
 
         mvc.perform(post(URL, TRACK_ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"playback_id\":\"" + PLAYBACK_ID + "\",\"event\":\"pause\"}"))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.event").value("Неизвестное событие прослушивания"));
+                .andExpect(jsonPath("$.errors.event").value("Unrecognized playback event."));
     }
 
     @Test
@@ -87,6 +87,6 @@ class PlayCountControllerTest {
         mvc.perform(post(URL, TRACK_ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"playback_id\":\"" + PLAYBACK_ID + "\",\"event\":\"ended\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 }

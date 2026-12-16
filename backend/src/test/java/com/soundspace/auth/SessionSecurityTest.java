@@ -77,10 +77,10 @@ class SessionSecurityTest {
             {"email":"alice@example.test","password":"valid-pass-1","name":"Alice"}
             """;
     private static final String AUTH_REQUIRED = """
-            {"errors":{"auth":"Требуется вход в систему"}}
+            {"errors":{"auth":"Sign-in required."}}
             """;
     private static final String INVALID_CREDENTIALS = """
-            {"errors":{"auth":"Неверный адрес электронной почты или пароль"}}
+            {"errors":{"auth":"Incorrect email address or password."}}
             """;
 
     @Autowired

@@ -23,8 +23,8 @@ import java.util.UUID;
 
 @RestController
 class RegistrationController {
-    private static final String INVALID_EMAIL = "Некорректный адрес электронной почты";
-    private static final String PASSWORD_TOO_SHORT = "Пароль должен содержать не менее 8 символов";
+    private static final String INVALID_EMAIL = "Invalid email address.";
+    private static final String PASSWORD_TOO_SHORT = "Password must be at least 8 characters long.";
     private final RegistrationService registration;
 
     RegistrationController(RegistrationService registration) {
@@ -36,7 +36,7 @@ class RegistrationController {
         var userId = registration.register(request.email(), request.name(), request.password());
         if (userId.isEmpty()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(new RegistrationErrors(Map.of("email", "Адрес уже зарегистрирован")));
+                    .body(new RegistrationErrors(Map.of("email", "This email address is already registered.")));
         }
         OperationLogContext.identifyUser(servletRequest, userId.get());
         OperationLogContext.identifyObject(servletRequest, userId.get());
@@ -55,12 +55,12 @@ class RegistrationController {
             @NotBlank(message = INVALID_EMAIL)
             @Email(message = INVALID_EMAIL)
             String email,
-            @NotBlank(message = "Введите имя")
-            @Pattern(regexp = "[^\\x00]*", message = "Введите корректное имя")
+            @NotBlank(message = "Enter your name.")
+            @Pattern(regexp = "[^\\x00]*", message = "Enter a valid name.")
             String name,
             @NotNull(message = PASSWORD_TOO_SHORT)
             @CodePointLength(min = 8, message = PASSWORD_TOO_SHORT)
-            @CodePointLength(max = 20, message = "Пароль не должен превышать 20 символов")
+            @CodePointLength(max = 20, message = "Password must be 20 characters or fewer.")
             String password
     ) {
         RegistrationRequest {

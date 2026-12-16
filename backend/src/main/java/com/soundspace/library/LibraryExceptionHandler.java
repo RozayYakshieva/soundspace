@@ -35,14 +35,14 @@ public class LibraryExceptionHandler {
         }
         boolean trackCover = path.startsWith("/api/v1/tracks/") && path.endsWith("/cover");
         if (trackCover) {
-            return ResponseEntity.status(413).body(ApiErrors.of("image", "Размер изображения превышает 10 МБ"));
+            return ResponseEntity.status(413).body(ApiErrors.of("image", "Image size exceeds 10 MB."));
         }
-        return ResponseEntity.status(413).body(ApiErrors.of("audio", "Размер файла превышает 50 МБ"));
+        return ResponseEntity.status(413).body(ApiErrors.of("audio", "Audio file size exceeds 50 MB."));
     }
 
     @ExceptionHandler(StorageException.class)
     ResponseEntity<ApiErrors> storage(StorageException e) {
         log.error("Ошибка файлового хранилища");
-        return ResponseEntity.status(500).body(ApiErrors.of("server", "Внутренняя ошибка сервера"));
+        return ResponseEntity.status(500).body(ApiErrors.of("server", "Internal server error."));
     }
 }

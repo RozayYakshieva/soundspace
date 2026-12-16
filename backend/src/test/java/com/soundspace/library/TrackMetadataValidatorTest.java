@@ -35,7 +35,7 @@ class TrackMetadataValidatorTest {
 
         assertEquals(ValidationException.Kind.INVALID_FIELD, e.getKind());
         assertEquals("genre", e.getField());
-        assertEquals("Жанр не должен превышать 50 символов", e.getMessage());
+        assertEquals("Genre must be 50 characters or fewer.", e.getMessage());
     }
 
     // F_Library_19: длина названия альбома 50 / 51
@@ -50,6 +50,6 @@ class TrackMetadataValidatorTest {
 
         assertEquals(ValidationException.Kind.INVALID_FIELD, e.getKind());
         assertEquals("album_title", e.getField());
-        assertEquals("Название альбома не должно превышать 50 символов", e.getMessage());
+        assertEquals("Album title must be 50 characters or fewer.", e.getMessage());
     }
 }
