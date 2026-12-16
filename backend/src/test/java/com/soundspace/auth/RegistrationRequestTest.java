@@ -32,7 +32,7 @@ class RegistrationRequestTest {
 
         assertThat(validators.getValidator().validateProperty(request, "name"))
                 .extracting(ConstraintViolation::getMessage)
-                .containsExactly("Введите имя");
+                .containsExactly("Enter your name.");
     }
 
     @Test

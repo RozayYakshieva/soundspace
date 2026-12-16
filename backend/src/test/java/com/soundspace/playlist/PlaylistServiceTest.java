@@ -123,7 +123,7 @@ class PlaylistServiceTest {
         when(membership.getTrackCount()).thenReturn(100L);
 
         assertThatThrownBy(() -> service.addTrack(ID, trackId))
-                .isInstanceOf(ConflictException.class).hasMessage("Трек уже добавлен");
+                .isInstanceOf(ConflictException.class).hasMessage("Track already added.");
 
         verify(repository, never()).addMembership(any(), any(), anyLong());
     }
@@ -148,7 +148,7 @@ class PlaylistServiceTest {
         when(repository.removeMembership(ID, trackId)).thenReturn(0);
 
         assertThatThrownBy(() -> service.removeTrack(ID, trackId))
-                .isInstanceOf(NotFoundException.class).hasMessage("Трек не найден в плейлисте");
+                .isInstanceOf(NotFoundException.class).hasMessage("Track not found in this playlist.");
 
         verifyNoInteractions(library);
     }

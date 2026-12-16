@@ -28,7 +28,7 @@ class SessionController {
                 userId -> OperationLogContext.identifyUser(servletRequest, userId));
         if (session.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(AuthErrors.auth("Неверный адрес электронной почты или пароль"));
+                    .body(AuthErrors.auth("Incorrect email address or password."));
         }
         var issued = session.get();
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.issue(issued.token()).toString()).build();
@@ -39,7 +39,7 @@ class SessionController {
         return sessions.currentSession(session)
                 .<ResponseEntity<?>>map(current -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(current))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(AuthErrors.auth("Требуется вход в систему")));
+                        .body(AuthErrors.auth("Sign-in required.")));
     }
 
     @PostMapping("/api/v1/auth/logout")

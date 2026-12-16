@@ -5,6 +5,6 @@ import com.soundspace.common.NotFoundException;
 public class TrackNotFoundException extends NotFoundException {
 
     public TrackNotFoundException() {
-        super("track", "Трек не найден");
+        super("track", "Track not found.");
     }
 }

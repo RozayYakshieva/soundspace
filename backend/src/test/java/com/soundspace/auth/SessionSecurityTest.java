@@ -77,10 +77,10 @@ class SessionSecurityTest {
             {"email":"alice@example.test","password":"valid-pass-1","name":"Alice"}
             """;
     private static final String AUTH_REQUIRED = """
-            {"errors":{"auth":"Требуется вход в систему"}}
+            {"errors":{"auth":"Sign-in required."}}
             """;
     private static final String INVALID_CREDENTIALS = """
-            {"errors":{"auth":"Неверный адрес электронной почты или пароль"}}
+            {"errors":{"auth":"Incorrect email address or password."}}
             """;
 
     @Autowired
@@ -274,7 +274,8 @@ class SessionSecurityTest {
     void missingOriginAndRefererRejectMutationsEvenOnPublicEndpoints() throws Exception {
         storedSessions.put(TOKEN_HASH, new StoredSession(USER_ID, NOW.plus(LIFETIME)));
         mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON).content(VALID_REGISTRATION))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(content().json("{\"errors\":{\"auth\":\"Request origin is not allowed.\"}}"));
         mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(VALID_LOGIN))
                 .andExpect(status().isForbidden());
         mvc.perform(post(LOGOUT).cookie(new Cookie(COOKIE_NAME, TOKEN)))

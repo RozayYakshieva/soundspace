@@ -37,8 +37,8 @@ class PlaylistControllerTest {
     private static final UUID ID = UUID.fromString("5b249eff-6013-4f82-a597-34a0dddc6d09");
     private static final UUID OWNER = UUID.fromString("2b089944-58af-4e31-bacb-d874259c6df1");
     private static final Instant NOW = Instant.parse("2026-12-13T10:00:00Z");
-    private static final String NAME_REQUIRED = "Укажите название плейлиста";
-    private static final String NAME_TOO_LONG = "Название не должно превышать 100 символов";
+    private static final String NAME_REQUIRED = "Enter a playlist name.";
+    private static final String NAME_TOO_LONG = "Playlist name must be 100 characters or fewer.";
 
     private final PlaylistService playlists = mock(PlaylistService.class);
     private MockMvc mvc;
@@ -87,7 +87,7 @@ class PlaylistControllerTest {
                 Arguments.of("{\"name\":\"\\t\\n\\u0085\"}", NAME_REQUIRED),
                 Arguments.of("{\"name\":\"" + " ".repeat(101) + "\"}", NAME_REQUIRED),
                 Arguments.of("{\"name\":\"" + "🎵".repeat(101) + "\"}", NAME_TOO_LONG),
-                Arguments.of("{\"name\":\"name\\u0000\"}", "Укажите корректное название плейлиста")
+                Arguments.of("{\"name\":\"name\\u0000\"}", "Enter a valid playlist name.")
         );
     }
 
@@ -106,7 +106,7 @@ class PlaylistControllerTest {
     void requiresTrackIdForPlaylistMembership(String body) throws Exception {
         mvc.perform(post(PATH + "/{id}/tracks", ID).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.track_id").value("Укажите трек"));
+                .andExpect(jsonPath("$.errors.track_id").value("Select a track."));
 
         verifyNoInteractions(playlists);
     }
@@ -117,7 +117,7 @@ class PlaylistControllerTest {
     void requiresCanonicalTrackUuid(String body) throws Exception {
         mvc.perform(post(PATH + "/{id}/tracks", ID).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.track_id").value("Укажите корректный идентификатор трека"));
+                .andExpect(jsonPath("$.errors.track_id").value("Enter a valid track ID."));
 
         verifyNoInteractions(playlists);
     }

@@ -39,7 +39,7 @@ class RequestOriginFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (!allowedOrigin.equals(sourceOrigin(request))) {
-            AuthErrors.auth("Недопустимый источник запроса").write(response, HttpServletResponse.SC_FORBIDDEN, json);
+            AuthErrors.auth("Request origin is not allowed.").write(response, HttpServletResponse.SC_FORBIDDEN, json);
             return;
         }
         chain.doFilter(request, response);

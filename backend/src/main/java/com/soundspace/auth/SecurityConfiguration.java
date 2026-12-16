@@ -42,7 +42,7 @@ class SecurityConfiguration {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) ->
-                        AuthErrors.auth("Требуется вход в систему")
+                        AuthErrors.auth("Sign-in required.")
                                 .write(response, HttpServletResponse.SC_UNAUTHORIZED, json)))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()

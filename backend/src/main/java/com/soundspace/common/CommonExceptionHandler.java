@@ -12,8 +12,8 @@ public class CommonExceptionHandler {
     @ExceptionHandler(InvalidImageException.class)
     ResponseEntity<ApiErrors> invalidImage(InvalidImageException exception) {
         return switch (exception.getReason()) {
-            case MISSING -> ResponseEntity.unprocessableContent().body(ApiErrors.of("image", "Выберите изображение"));
-            case EMPTY -> ResponseEntity.unprocessableContent().body(ApiErrors.of("image", "Файл пуст"));
+            case MISSING -> ResponseEntity.unprocessableContent().body(ApiErrors.of("image", "Select an image."));
+            case EMPTY -> ResponseEntity.unprocessableContent().body(ApiErrors.of("image", "The file is empty."));
             case UNSUPPORTED_FORMAT -> ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                     .body(ApiErrors.of("image", InvalidImageException.INVALID_FORMAT_OR_SIZE));
             case TOO_LARGE -> ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)

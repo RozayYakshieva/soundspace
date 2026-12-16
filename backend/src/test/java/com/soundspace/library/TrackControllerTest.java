@@ -154,12 +154,12 @@ class TrackControllerTest {
     void patchWithTooLongValueIs422() throws Exception {
         when(library.updateMetadata(eq(USER), eq(TRACK_ID), any(), any()))
                 .thenThrow(new ValidationException(ValidationException.Kind.INVALID_FIELD,
-                        "genre", "Жанр не должен превышать 50 символов"));
+                        "genre", "Genre must be 50 characters or fewer."));
 
         mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"genre\":\"x\"}"))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.genre").value("Жанр не должен превышать 50 символов"));
+                .andExpect(jsonPath("$.errors.genre").value("Genre must be 50 characters or fewer."));
     }
 
     @Test
@@ -170,7 +170,7 @@ class TrackControllerTest {
         mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"genre\":\"Rock\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 
     @Test
@@ -181,7 +181,7 @@ class TrackControllerTest {
         mvc.perform(patch("/api/v1/tracks/{id}", TRACK_ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"genre\":\"Rock\"}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+                .andExpect(jsonPath("$.errors.track").value("Track not found."));
     }
 
     @Test
@@ -225,7 +225,7 @@ class TrackControllerTest {
 
         mvc.perform(multipart(HttpMethod.PUT, "/api/v1/tracks/{id}/cover", TRACK_ID).file(image()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 
     @Test
@@ -242,11 +242,11 @@ class TrackControllerTest {
     @Test
     void getCoverWithoutCoverIs404() throws Exception {
         when(library.openCover(USER, TRACK_ID))
-                .thenThrow(new NotFoundException("cover", "Обложка не найдена"));
+                .thenThrow(new NotFoundException("cover", "Cover image not found."));
 
         mvc.perform(get("/api/v1/tracks/{id}/cover", TRACK_ID))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.cover").value("Обложка не найдена"));
+                .andExpect(jsonPath("$.errors.cover").value("Cover image not found."));
     }
 
     @Test
@@ -255,7 +255,7 @@ class TrackControllerTest {
 
         mvc.perform(get("/api/v1/tracks/{id}/cover", TRACK_ID))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 
     @Test
@@ -296,7 +296,7 @@ class TrackControllerTest {
 
         mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 
     @Test
@@ -305,7 +305,7 @@ class TrackControllerTest {
 
         mvc.perform(get("/api/v1/tracks/{id}/stream", TRACK_ID))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+                .andExpect(jsonPath("$.errors.track").value("Track not found."));
     }
 
     @Test
@@ -322,7 +322,7 @@ class TrackControllerTest {
 
         mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
     }
 
     @Test
@@ -331,6 +331,6 @@ class TrackControllerTest {
 
         mvc.perform(delete("/api/v1/tracks/{id}", TRACK_ID))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+                .andExpect(jsonPath("$.errors.track").value("Track not found."));
     }
 }
