@@ -22,7 +22,7 @@ export function PlaylistList({ playlists, onChanged }: Props) {
     const [actionError, setActionError] = useState<string | null>(null);
     const coverRefs = useRef<Record<string, PlaylistCoverUploadHandle | null>>({});
     const [playingId, setPlayingId] = useState<string | null>(null);
-    const { playTrack, isPlaying } = usePlayer();
+    const { playTrack, isPlaying, currentPlaylistId } = usePlayer();
 
     useEffect(() => {
         if (!openMenuId) return;
@@ -67,7 +67,7 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                 return;
             }
             setActionError(null);
-            playTrack(playlistTracks[0], playlistTracks);
+            playTrack(playlistTracks[0], playlistTracks, playlist.id);
         } catch (err) {
             console.error('Failed to play playlist:', err);
             setActionError('Could not start the playlist.');
@@ -86,9 +86,20 @@ export function PlaylistList({ playlists, onChanged }: Props) {
         }
     }
 
-    function openAddTracksModal(playlist: Playlist) {
+    async function openAddTracksModal(playlist: Playlist) {
         setOpenMenuId(null);
-        setActivePlaylist(playlist);
+        try {
+            const playlistTracks = await getPlaylistTracks(playlist.id);
+            if (playlistTracks.length >= 100) {
+                setActionError('A playlist cannot contain more than 100 tracks');
+                return;
+            }
+            setActionError(null);
+            setActivePlaylist(playlist);
+        } catch (err) {
+            console.error('Failed to check playlist capacity:', err);
+            setActionError('Could not verify playlist capacity');
+        }
     }
 
     function openDeleteDialog(playlist: Playlist) {
@@ -202,14 +213,14 @@ export function PlaylistList({ playlists, onChanged }: Props) {
                             <button
                                 type="button"
                                 className="playlist-card__play"
-                                aria-label={isPlaying ? `Pause ${pl.name}` : `Play ${pl.name}`}
+                                aria-label={currentPlaylistId === pl.id && isPlaying ? `Pause ${pl.name}` : `Play ${pl.name}`}
                                 disabled={playingId === pl.id}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     handlePlayPlaylist(pl);
                                 }}
                             >
-                                {isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+                                {currentPlaylistId === pl.id && isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
                             </button>
                         </div>
                         <h3 className="playlist-name">{pl.name}</h3>
