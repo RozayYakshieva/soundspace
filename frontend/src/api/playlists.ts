@@ -81,7 +81,7 @@ export async function getPlaylistTracks(playlistId: string): Promise<Track[]> {
 
 export async function addTrackToPlaylist(playlistId: string, trackId: string): Promise<void> {
     // Expected status might be 200 or 201 depending on backend, request handles non-ok by throwing ApiError
-    await request(`${BASE_URL}/playlists/${playlistId}/tracks`, 200, {
+    await request(`${BASE_URL}/playlists/${playlistId}/tracks`, 201, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ track_id: trackId }),

@@ -55,8 +55,12 @@ export default function LoginPage() {
                 const fieldErrors: FieldErrors = {};
                 let other = "";
                 for (const [key, message] of Object.entries(error.errors)) {
-                    if (key === "email" || key === "password" || key === "auth") fieldErrors[key] = message;
-                    else other ||= message;
+                    if (key === "email" || key === "password") {
+                        fieldErrors[key] = message;
+                    } else {
+                        // "auth", "general", "network", etc. → banner
+                        other ||= message;
+                    }
                 }
                 setErrors(fieldErrors);
                 setFormError(other || (Object.keys(fieldErrors).length > 0 ? "" : error.message));
