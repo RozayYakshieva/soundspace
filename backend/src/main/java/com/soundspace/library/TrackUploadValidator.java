@@ -14,32 +14,32 @@ public class TrackUploadValidator {
     public ValidatedTrack validate(String title, String author, String filename, long fileSize) {
         String cleanTitle = clean(title);
         if (cleanTitle.isEmpty()) {
-            throw new ValidationException(INVALID_FIELD, "title", "Укажите название трека");
+            throw new ValidationException(INVALID_FIELD, "title", "Enter a track title.");
         }
         if (length(cleanTitle) > MAX_TITLE_LENGTH) {
-            throw new ValidationException(INVALID_FIELD, "title", "Название не должно превышать 100 символов");
+            throw new ValidationException(INVALID_FIELD, "title", "Track title must be 100 characters or fewer.");
         }
 
         String cleanAuthor = clean(author);
         if (cleanAuthor.isEmpty()) {
-            throw new ValidationException(INVALID_FIELD, "author", "Укажите автора трека");
+            throw new ValidationException(INVALID_FIELD, "author", "Enter the track author.");
         }
         if (length(cleanAuthor) > MAX_AUTHOR_LENGTH) {
-            throw new ValidationException(INVALID_FIELD, "author", "Имя автора не должно превышать 50 символов");
+            throw new ValidationException(INVALID_FIELD, "author", "Track author must be 50 characters or fewer.");
         }
 
         if (filename == null || filename.isBlank()) {
-            throw new ValidationException(INVALID_FIELD, "audio", "Выберите аудиофайл");
+            throw new ValidationException(INVALID_FIELD, "audio", "Select an audio file.");
         }
 
         AudioFormat format = AudioFormat.fromFilename(filename)
-                .orElseThrow(() -> new ValidationException(UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла"));
+                .orElseThrow(() -> new ValidationException(UNSUPPORTED_FORMAT, "audio", "Unsupported audio file format."));
 
         if (fileSize > MAX_AUDIO_BYTES) {
-            throw new ValidationException(FILE_TOO_LARGE, "audio", "Размер файла превышает 50 МБ");
+            throw new ValidationException(FILE_TOO_LARGE, "audio", "Audio file size exceeds 50 MB.");
         }
         if (fileSize <= 0) {
-            throw new ValidationException(INVALID_FIELD, "audio", "Файл пуст");
+            throw new ValidationException(INVALID_FIELD, "audio", "The file is empty.");
         }
 
         return new ValidatedTrack(cleanTitle, cleanAuthor, format);

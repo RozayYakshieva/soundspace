@@ -85,7 +85,7 @@ class PlaylistPostgresTest {
     private static final String COOKIE_NAME = "SOUNDSPACE_SESSION";
     private static final Instant NOW = Instant.parse("2026-12-13T10:00:00.123456Z");
     private static final String AUTH_REQUIRED = """
-            {"errors":{"auth":"Требуется вход в систему"}}
+            {"errors":{"auth":"Sign-in required."}}
             """;
 
     @Autowired
@@ -286,12 +286,12 @@ class PlaylistPostgresTest {
         mvc.perform(get(PATH + "/{id}/tracks", playlistId).cookie(otherUser.cookie()))
                 .andExpect(status().isForbidden())
                 .andExpect(content().json("""
-                        {"errors":{"playlist":"Нет доступа к плейлисту"}}
+                        {"errors":{"playlist":"You do not have access to this playlist."}}
                         """));
         mvc.perform(get(PATH + "/{id}/tracks", UUID.randomUUID()).cookie(otherUser.cookie()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().json("""
-                        {"errors":{"playlist":"Плейлист не найден"}}
+                        {"errors":{"playlist":"Playlist not found."}}
                         """));
     }
 
@@ -350,19 +350,19 @@ class PlaylistPostgresTest {
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
         mvc.perform(addTrack(playlistId, otherTrack).cookie(otherUser.cookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+                .andExpect(jsonPath("$.errors.playlist").value("You do not have access to this playlist."));
         mvc.perform(addTrack(playlistId, otherTrack).cookie(owner.cookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.track").value("Нет доступа к треку"));
+                .andExpect(jsonPath("$.errors.track").value("You do not have access to this track."));
         mvc.perform(addTrack(UUID.randomUUID(), ownedTrack).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+                .andExpect(jsonPath("$.errors.playlist").value("Playlist not found."));
         mvc.perform(addTrack(playlistId, UUID.randomUUID()).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track").value("Трек не найден"));
+                .andExpect(jsonPath("$.errors.track").value("Track not found."));
         mvc.perform(jsonPost(PATH + "/" + playlistId + "/tracks", "{}").cookie(owner.cookie()))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.track_id").value("Укажите трек"));
+                .andExpect(jsonPath("$.errors.track_id").value("Select a track."));
         assertThat(storedMembership(playlistId)).isEmpty();
     }
 
@@ -377,7 +377,7 @@ class PlaylistPostgresTest {
         assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
         var duplicate = responses.stream().filter(response -> response.getStatus() == 409).findFirst().orElseThrow();
         assertThat(json.readTree(duplicate.getContentAsString()).at("/errors/track_id").asString())
-                .isEqualTo("Трек уже добавлен");
+                .isEqualTo("Track already added.");
         assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 1));
     }
 
@@ -398,7 +398,7 @@ class PlaylistPostgresTest {
         UUID rejected = firstWon ? secondTrack : firstTrack;
         var limit = firstWon ? responses.getLast() : responses.getFirst();
         assertThat(json.readTree(limit.getContentAsString()).at("/errors/playlist").asString())
-                .isEqualTo("В плейлисте не может быть больше 100 треков");
+                .isEqualTo("A playlist cannot contain more than 100 tracks.");
 
         var membership = storedMembership(playlistId);
         assertThat(membership).hasSize(100);
@@ -406,7 +406,7 @@ class PlaylistPostgresTest {
         assertThat(membership).extracting(Membership::trackId).doesNotContain(rejected);
         mvc.perform(addTrack(playlistId, winner).cookie(owner.cookie()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.errors.track_id").value("Трек уже добавлен"));
+                .andExpect(jsonPath("$.errors.track_id").value("Track already added."));
         assertThat(storedMembership(playlistId)).isEqualTo(membership);
     }
 
@@ -424,7 +424,7 @@ class PlaylistPostgresTest {
             assertThat(statement.executeUpdate()).isEqualTo(1);
             var adding = executor.submit(() -> mvc.perform(addTrack(playlistId, trackId).cookie(owner.cookie()))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.errors.track").value("Трек не найден")));
+                    .andExpect(jsonPath("$.errors.track").value("Track not found.")));
 
             awaitBlockedRequests(1);
             connection.commit();
@@ -459,7 +459,7 @@ class PlaylistPostgresTest {
 
         mvc.perform(removeTrack(playlistId, removedTrack).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track_id").value("Трек не найден в плейлисте"));
+                .andExpect(jsonPath("$.errors.track_id").value("Track not found in this playlist."));
     }
 
     @Test
@@ -476,13 +476,13 @@ class PlaylistPostgresTest {
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
         mvc.perform(removeTrack(playlistId, trackId).cookie(otherUser.cookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+                .andExpect(jsonPath("$.errors.playlist").value("You do not have access to this playlist."));
         mvc.perform(removeTrack(UUID.randomUUID(), trackId).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+                .andExpect(jsonPath("$.errors.playlist").value("Playlist not found."));
         mvc.perform(removeTrack(playlistId, UUID.randomUUID()).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.track_id").value("Трек не найден в плейлисте"));
+                .andExpect(jsonPath("$.errors.track_id").value("Track not found in this playlist."));
         assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 10));
     }
 
@@ -538,7 +538,7 @@ class PlaylistPostgresTest {
 
             mvc.perform(deletePlaylist(playlistId).cookie(owner.cookie()))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+                    .andExpect(jsonPath("$.errors.playlist").value("Playlist not found."));
         } finally {
             storage.delete(audioKey);
         }
@@ -558,10 +558,10 @@ class PlaylistPostgresTest {
                 .andExpect(status().isUnauthorized()).andExpect(content().json(AUTH_REQUIRED));
         mvc.perform(deletePlaylist(playlistId).cookie(otherUser.cookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errors.playlist").value("Нет доступа к плейлисту"));
+                .andExpect(jsonPath("$.errors.playlist").value("You do not have access to this playlist."));
         mvc.perform(deletePlaylist(UUID.randomUUID()).cookie(owner.cookie()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errors.playlist").value("Плейлист не найден"));
+                .andExpect(jsonPath("$.errors.playlist").value("Playlist not found."));
 
         assertThat(storedPlaylist(playlistId)).isEqualTo(new StoredPlaylist(owner.id(), "Private", null, NOW));
         assertThat(storedMembership(playlistId)).containsExactly(new Membership(trackId, 1));
@@ -585,7 +585,7 @@ class PlaylistPostgresTest {
         assertThat(membershipResponse.getStatus()).isIn(addingTrack ? 201 : 204, 404);
         if (membershipResponse.getStatus() == 404) {
             assertThat(json.readTree(membershipResponse.getContentAsString()).at("/errors/playlist").asString())
-                    .isEqualTo("Плейлист не найден");
+                    .isEqualTo("Playlist not found.");
         }
         assertNoPlaylists(owner);
         assertThat(storedMembership(playlistId)).isEmpty();
@@ -602,7 +602,7 @@ class PlaylistPostgresTest {
         byte[] jpg = imageBytes("jpg", 0xff0000);
 
         mvc.perform(get(PATH + "/{id}/cover", playlistId).cookie(owner.cookie()))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.errors.cover").value("Обложка не найдена"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.errors.cover").value("Cover image not found."));
         assertThat(storedPlaylist(playlistId).coverKey()).isNull();
 
         String oldKey = storeCover(owner, playlistId, "first.png", png);
@@ -638,11 +638,11 @@ class PlaylistPostgresTest {
                 .andExpect(jsonPath("$.errors.image").value(InvalidImageException.INVALID_FORMAT_OR_SIZE));
         mvc.perform(coverUpload(playlistId, "empty.png", new byte[0]).cookie(owner.cookie()))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.image").value("Файл пуст"));
+                .andExpect(jsonPath("$.errors.image").value("The file is empty."));
         mvc.perform(multipart(HttpMethod.PUT, PATH + "/{id}/cover", playlistId)
                         .header(HttpHeaders.ORIGIN, ORIGIN).cookie(owner.cookie()))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors.image").value("Выберите изображение"));
+                .andExpect(jsonPath("$.errors.image").value("Select an image."));
         mvc.perform(coverUpload(playlistId, "replacement.png", png).cookie(stranger.cookie()))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.errors.playlist").exists());
         mvc.perform(get(PATH + "/{id}/cover", playlistId).cookie(stranger.cookie()))
@@ -839,7 +839,7 @@ class PlaylistPostgresTest {
             assertThat(read.getContentAsByteArray()).containsExactly(image);
         } else {
             assertThat(json.readTree(read.getContentAsString()).at("/errors/playlist").asString())
-                    .isEqualTo("Плейлист не найден");
+                    .isEqualTo("Playlist not found.");
         }
         assertThat(responses.getLast().getStatus()).isEqualTo(204);
         assertThat(storage.exists(key)).isFalse();

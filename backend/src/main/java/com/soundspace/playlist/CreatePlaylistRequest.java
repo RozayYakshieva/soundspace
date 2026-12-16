@@ -12,12 +12,12 @@ import java.util.regex.Pattern;
 
 record CreatePlaylistRequest(
         @NotNull(message = CreatePlaylistRequest.NAME_REQUIRED)
-        @CodePointLength(max = 100, message = "Название не должно превышать 100 символов")
-        @jakarta.validation.constraints.Pattern(regexp = "[^\\x00\\p{Cs}]*", message = "Укажите корректное название плейлиста")
+        @CodePointLength(max = 100, message = "Playlist name must be 100 characters or fewer.")
+        @jakarta.validation.constraints.Pattern(regexp = "[^\\x00\\p{Cs}]*", message = "Enter a valid playlist name.")
         @JsonDeserialize(using = CreatePlaylistRequest.NameDeserializer.class)
         String name
 ) {
-    static final String NAME_REQUIRED = "Укажите название плейлиста";
+    static final String NAME_REQUIRED = "Enter a playlist name.";
     private static final Pattern WHITESPACE_ONLY = Pattern.compile("[\\p{javaWhitespace}\\p{IsWhite_Space}]*");
 
     CreatePlaylistRequest {

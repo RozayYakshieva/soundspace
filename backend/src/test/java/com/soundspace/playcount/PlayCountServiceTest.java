@@ -121,7 +121,7 @@ class PlayCountServiceTest {
 
     @Test
     void seekWithoutPositionIsRejected() {
-        assertInvalid("position_seconds", "Укажите позицию перемотки в секундах (не меньше 0)",
+        assertInvalid("position_seconds", "Enter a seek position of 0 seconds or more.",
                 () -> service.countOnce(OWNER, TRACK_ID, PLAYBACK_ID, "seek", null));
 
         verifyNoInteractions(plays);
@@ -129,7 +129,7 @@ class PlayCountServiceTest {
 
     @Test
     void seekWithNegativePositionIsRejected() {
-        assertInvalid("position_seconds", "Укажите позицию перемотки в секундах (не меньше 0)",
+        assertInvalid("position_seconds", "Enter a seek position of 0 seconds or more.",
                 () -> service.countOnce(OWNER, TRACK_ID, PLAYBACK_ID, "seek", new BigDecimal("-1")));
 
         verifyNoInteractions(plays);
@@ -137,9 +137,9 @@ class PlayCountServiceTest {
 
     @Test
     void unknownEventIsRejected() {
-        assertInvalid("event", "Неизвестное событие прослушивания",
+        assertInvalid("event", "Unrecognized playback event.",
                 () -> service.countOnce(OWNER, TRACK_ID, PLAYBACK_ID, "pause", null));
-        assertInvalid("event", "Неизвестное событие прослушивания",
+        assertInvalid("event", "Unrecognized playback event.",
                 () -> service.countOnce(OWNER, TRACK_ID, PLAYBACK_ID, null, null));
 
         verifyNoInteractions(plays);
@@ -147,7 +147,7 @@ class PlayCountServiceTest {
 
     @Test
     void missingPlaybackIdIsRejected() {
-        assertInvalid("playback_id", "Укажите идентификатор прослушивания",
+        assertInvalid("playback_id", "Playback ID is required.",
                 () -> service.countOnce(OWNER, TRACK_ID, null, "ended", null));
 
         verifyNoInteractions(plays);

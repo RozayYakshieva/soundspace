@@ -136,7 +136,7 @@ class LibraryServiceTest {
 
         ValidationException e = assertThrows(ValidationException.class, this::upload);
 
-        assertEquals("Неподдерживаемый формат файла", e.getMessage());
+        assertEquals("Unsupported audio file format.", e.getMessage());
         verify(storage).delete(KEY);
         verifyNoInteractions(tracks);
     }
@@ -323,7 +323,7 @@ class LibraryServiceTest {
 
         assertEquals(Kind.UNSUPPORTED_FORMAT, e.getKind());
         assertEquals("image", e.getField());
-        assertEquals("Неподдерживаемый формат изображения", e.getMessage());
+        assertEquals("Unsupported image format. Use JPG or PNG.", e.getMessage());
         verifyNoInteractions(storage);
         verify(tracks, never()).updateCoverKey(any(), any());
     }
@@ -337,7 +337,7 @@ class LibraryServiceTest {
                 OWNER, TRACK_ID, "cover.png", text.length, new ByteArrayInputStream(text)));
 
         assertEquals(Kind.UNSUPPORTED_FORMAT, e.getKind());
-        assertEquals("Неподдерживаемый формат изображения", e.getMessage());
+        assertEquals("Unsupported image format. Use JPG or PNG.", e.getMessage());
         verifyNoInteractions(storage);
     }
 
@@ -350,7 +350,7 @@ class LibraryServiceTest {
 
         assertEquals(Kind.FILE_TOO_LARGE, e.getKind());
         assertEquals("image", e.getField());
-        assertEquals("Размер изображения превышает 10 МБ", e.getMessage());
+        assertEquals("Image size exceeds 10 MB.", e.getMessage());
         verifyNoInteractions(storage);
     }
 
@@ -362,7 +362,7 @@ class LibraryServiceTest {
                 OWNER, TRACK_ID, null, 0, InputStream.nullInputStream()));
 
         assertEquals(Kind.INVALID_FIELD, e.getKind());
-        assertEquals("Выберите изображение", e.getMessage());
+        assertEquals("Select an image.", e.getMessage());
         verifyNoInteractions(storage);
     }
 
@@ -374,7 +374,7 @@ class LibraryServiceTest {
                 OWNER, TRACK_ID, "cover.png", 0, InputStream.nullInputStream()));
 
         assertEquals(Kind.INVALID_FIELD, e.getKind());
-        assertEquals("Файл пуст", e.getMessage());
+        assertEquals("The file is empty.", e.getMessage());
     }
 
     @Test
@@ -415,7 +415,7 @@ class LibraryServiceTest {
         NotFoundException e = assertThrows(NotFoundException.class, () -> service.openCover(OWNER, TRACK_ID));
 
         assertEquals("cover", e.getField());
-        assertEquals("Обложка не найдена", e.getMessage());
+        assertEquals("Cover image not found.", e.getMessage());
         verifyNoInteractions(storage);
     }
 

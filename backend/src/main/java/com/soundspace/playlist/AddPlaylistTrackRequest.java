@@ -8,8 +8,8 @@ record AddPlaylistTrackRequest(
         @JsonProperty("track_id")
         @NotNull(message = AddPlaylistTrackRequest.TRACK_REQUIRED)
         @Pattern(regexp = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",
-                message = "Укажите корректный идентификатор трека")
+                message = "Enter a valid track ID.")
         String trackId
 ) {
-    static final String TRACK_REQUIRED = "Укажите трек";
+    static final String TRACK_REQUIRED = "Select a track.";
 }

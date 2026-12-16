@@ -52,14 +52,14 @@ public class PlayCountService {
     private static void validate(UUID playbackId, String event, BigDecimal positionSeconds) {
         if (playbackId == null) {
             throw new ValidationException(Kind.INVALID_FIELD, "playback_id",
-                    "Укажите идентификатор прослушивания");
+                    "Playback ID is required.");
         }
         if (!ENDED.equals(event) && !SEEK.equals(event)) {
-            throw new ValidationException(Kind.INVALID_FIELD, "event", "Неизвестное событие прослушивания");
+            throw new ValidationException(Kind.INVALID_FIELD, "event", "Unrecognized playback event.");
         }
         if (SEEK.equals(event) && (positionSeconds == null || positionSeconds.signum() < 0)) {
             throw new ValidationException(Kind.INVALID_FIELD, "position_seconds",
-                    "Укажите позицию перемотки в секундах (не меньше 0)");
+                    "Enter a seek position of 0 seconds or more.");
         }
     }
 }

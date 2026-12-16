@@ -13,7 +13,7 @@ public class TrackMetadataValidator {
     public String genre(String value) {
         String clean = TrackUploadValidator.clean(value);
         if (TrackUploadValidator.length(clean) > MAX_GENRE_LENGTH) {
-            throw new ValidationException(INVALID_FIELD, "genre", "Жанр не должен превышать 50 символов");
+            throw new ValidationException(INVALID_FIELD, "genre", "Genre must be 50 characters or fewer.");
         }
         return clean.isEmpty() ? null : clean;
     }
@@ -22,7 +22,7 @@ public class TrackMetadataValidator {
         String clean = TrackUploadValidator.clean(value);
         if (TrackUploadValidator.length(clean) > MAX_ALBUM_TITLE_LENGTH) {
             throw new ValidationException(INVALID_FIELD, "album_title",
-                    "Название альбома не должно превышать 50 символов");
+                    "Album title must be 50 characters or fewer.");
         }
         return clean.isEmpty() ? null : clean;
     }

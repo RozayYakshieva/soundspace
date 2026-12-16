@@ -63,7 +63,7 @@ public class LibraryService {
                     .orElseThrow(() -> new IllegalStateException("Файл не найден сразу после сохранения: " + key));
             BigDecimal duration = metadata.readDurationSeconds(saved, data.format());
             if (duration.signum() <= 0) {
-                throw new ValidationException(Kind.UNSUPPORTED_FORMAT, "audio", "Неподдерживаемый формат файла");
+                throw new ValidationException(Kind.UNSUPPORTED_FORMAT, "audio", "Unsupported audio file format.");
             }
             return tracks.save(new Track(id, ownerId, data.title(), data.author(),
                     duration, key, fileSize, data.format(), clock.now()));
@@ -145,7 +145,7 @@ public class LibraryService {
         Track track = getOwned(ownerId, trackId);
         String key = track.getCoverKey();
         if (key == null) {
-            throw new NotFoundException("cover", "Обложка не найдена");
+            throw new NotFoundException("cover", "Cover image not found.");
         }
         ImageFormat format = ImageFormat.fromFilename(key)
                 .orElseThrow(() -> new StorageException("Unknown cover format: " + key, null));
@@ -179,12 +179,12 @@ public class LibraryService {
             return imageValidator.validate(filename, fileSize, head);
         } catch (InvalidImageException e) {
             throw switch (e.getReason()) {
-                case MISSING -> new ValidationException(Kind.INVALID_FIELD, "image", "Выберите изображение");
-                case EMPTY -> new ValidationException(Kind.INVALID_FIELD, "image", "Файл пуст");
+                case MISSING -> new ValidationException(Kind.INVALID_FIELD, "image", "Select an image.");
+                case EMPTY -> new ValidationException(Kind.INVALID_FIELD, "image", "The file is empty.");
                 case UNSUPPORTED_FORMAT -> new ValidationException(Kind.UNSUPPORTED_FORMAT, "image",
-                        "Неподдерживаемый формат изображения");
+                        "Unsupported image format. Use JPG or PNG.");
                 case TOO_LARGE -> new ValidationException(Kind.FILE_TOO_LARGE, "image",
-                        "Размер изображения превышает 10 МБ");
+                        "Image size exceeds 10 MB.");
             };
         }
     }
