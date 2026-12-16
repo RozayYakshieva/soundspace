@@ -346,7 +346,7 @@ class LibraryServiceTest {
         when(tracks.findById(TRACK_ID)).thenReturn(Optional.of(ownTrack()));
 
         ValidationException e = assertThrows(ValidationException.class, () -> service.setCover(
-                OWNER, TRACK_ID, "cover.png", 10_000_001L, new ByteArrayInputStream(PNG)));
+                OWNER, TRACK_ID, "cover.png", 10_485_761L, new ByteArrayInputStream(PNG)));
 
         assertEquals(Kind.FILE_TOO_LARGE, e.getKind());
         assertEquals("image", e.getField());
