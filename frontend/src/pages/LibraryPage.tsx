@@ -39,7 +39,7 @@ function coverErrorText(err: unknown): string {
 
 export default function LibraryPage() {
     const { user, signOut } = useAuth();
-    const { playTrack, currentTrack, isPlaying, removeTrack } = usePlayer();
+    const { playTrack, currentTrack, isPlaying, removeTrack, playCountOverrides } = usePlayer();
 
     const [pending, setPending] = useState(false);
     const [now, setNow] = useState(() => Date.now());
@@ -54,21 +54,14 @@ export default function LibraryPage() {
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
     const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(true);
 
-    // Cover upload state
     const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
     const [coverErrors, setCoverErrors] = useState<Record<string, string>>({});
     const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
     const coverInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-
-    // Delete confirmation flow
     const [trackToDelete, setTrackToDelete] = useState<Track | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
-
-    // Edit metadata flow (genre + album title)
     const [trackToEdit, setTrackToEdit] = useState<Track | null>(null);
 
-    // Loaders: the FIRST statement is an await, so no setState runs synchronously
-    // inside the effect call stack -> satisfies react-hooks/set-state-in-effect.
     async function loadTracks() {
         try {
             const data = await listTracks(new AbortController().signal);
@@ -98,25 +91,6 @@ export default function LibraryPage() {
 
     useEffect(() => { loadTracks(); }, [refreshKey]);
     useEffect(() => { loadPlaylists(); }, []);
-    // Defer loading setState to a microtask to satisfy react-hooks/set-state-in-effect
-    useEffect(() => {
-        const controller = new AbortController();
-        let mounted = true;
-        Promise.resolve().then(() => { if (mounted) setIsLoadingTracks(true); });
-        listTracks(controller.signal)
-            .then((data) => { if (mounted) { setTracks(data); setIsLoadingTracks(false); } })
-            .catch((err) => { if (mounted) { console.error("Failed to load tracks:", err); setIsLoadingTracks(false); } });
-        return () => { mounted = false; controller.abort(); };
-    }, [refreshKey]);
-
-    useEffect(() => {
-        let mounted = true;
-        Promise.resolve().then(() => { if (mounted) setIsLoadingPlaylists(true); });
-        getPlaylists()
-            .then((data) => { if (mounted) { setPlaylists(data); setIsLoadingPlaylists(false); } })
-            .catch((err) => { if (mounted) { console.error("Failed to load playlists:", err); setIsLoadingPlaylists(false); } });
-        return () => { mounted = false; };
-    }, []);
 
     if (!user) return null;
     const displayName = user.name ?? user.email.split("@")[0];
@@ -138,7 +112,6 @@ export default function LibraryPage() {
         setNotice({ kind: "success", text: "Playlist created!" });
     }
 
-    // Called by PlaylistList after a track is added/removed inside a playlist.
     function handlePlaylistsChanged() {
         loadPlaylists();
     }
@@ -276,7 +249,7 @@ export default function LibraryPage() {
 
                                         <div className="track-card__right">
                                             <div className="track-card__duration">{formatDuration(track.duration_seconds)}</div>
-                                            <div className="track-card__plays"><PlayIcon size={14} /> {track.play_count}</div>
+                                            <div className="track-card__plays"><PlayIcon size={14} /> {playCountOverrides[track.id] ?? track.play_count}</div>
                                             <TrackActionsMenu
                                                 trackTitle={track.title}
                                                 onEdit={() => setTrackToEdit(track)}
