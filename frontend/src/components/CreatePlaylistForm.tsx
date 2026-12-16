@@ -16,10 +16,18 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
     const [createdPlaylist, setCreatedPlaylist] = useState<Playlist | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const [submitted, setSubmitted] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const trimmed = name.trim();
-    const isValid = trimmed.length > 0 && trimmed.length <= 100;
+    let nameError: string | null = null;
+    if (trimmed.length === 0) {
+        nameError = 'Playlist name is required';
+    } else if (trimmed.length > 100) {
+        nameError = 'Maximum length is 100 characters';
+    }
+    const isValid = nameError === null;
 
     useEffect(() => {
         if (!coverFile) {
@@ -53,6 +61,8 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+        setSubmitted(true);
+        setTouched(true);
         if (!isValid || submitting) return;
 
         setError(null);
@@ -89,10 +99,17 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                onBlur={() => setTouched(true)}
                 placeholder="e.g., Favorite tracks"
-                maxLength={100}
                 disabled={submitting}
+                aria-invalid={Boolean(nameError && (touched || submitted))}
             />
+            {trimmed.length > 100 && (
+                <p className="field__error">Maximum length is 100 characters</p>
+            )}
+            {(touched || submitted) && trimmed.length === 0 && (
+                <p className="field__error">Playlist name is required</p>
+            )}
             <p className="form-hint">Maximum 100 characters</p>
 
             <div className="create-playlist-cover">
@@ -141,7 +158,7 @@ export function CreatePlaylistForm({ onCreated, onCancel }: Props) {
                 <button
                     type="submit"
                     className="form-button"
-                    disabled={!isValid || submitting}
+                    disabled={submitting}
                 >
                     {submitting ? 'Creating…' : 'Create playlist'}
                 </button>
