@@ -1,4 +1,4 @@
-import type { Track } from './tracks';
+import type { Track } from '../api';
 export interface Playlist {
     id: string;
     name: string;
