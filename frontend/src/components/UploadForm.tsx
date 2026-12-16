@@ -119,9 +119,9 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                 placeholder="Enter author name"
             />
 
-            <div className={`field ${errors.file ? "field--error" : ""}`}>
+            <div className={`field ${errors.file ? "field--error" : ""}`} style={{ minWidth: 0 }}>
                 <label className="field__label" htmlFor="track-file">Audio file</label>
-                <div className="field__box" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <div className="field__box" style={{ display: "flex", gap: "8px", alignItems: "center", minWidth: 0 }}>
                     <button
                         type="button"
                         onClick={handleFilePickerClick}
@@ -134,13 +134,26 @@ export function UploadForm({ onSuccess }: UploadFormProps) {
                             cursor: "pointer",
                             fontSize: "14px",
                             whiteSpace: "nowrap",
+                            flexShrink: 0,
                         }}
                     >
                         Choose file
                     </button>
-                    <span style={{ color: "var(--muted)", fontSize: "14px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span
+                        title={fileName || undefined}
+                        style={{
+                            color: "var(--muted)",
+                            fontSize: "14px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            flex: 1,
+                            minWidth: 0,
+                            maxWidth: "100%",
+                        }}
+                    >
             {fileName || "No file chosen"}
-          </span>
+        </span>
                     <input
                         id="track-file"
                         type="file"
