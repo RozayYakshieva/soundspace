@@ -19,7 +19,7 @@ public interface UserAccountRepository extends Repository<UserAccount, UUID> {
     @Query(value = """
             INSERT INTO users (id, email, name, password_hash, created_at)
             VALUES (:id, :email, :name, :passwordHash, :createdAt)
-            ON CONFLICT (lower(email)) DO NOTHING
+            ON CONFLICT ON CONSTRAINT users_email_lower_excl DO NOTHING
             """, nativeQuery = true)
     int insertIfEmailAvailable(
             @Param("id") UUID id,

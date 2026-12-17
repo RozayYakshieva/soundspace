@@ -4,7 +4,6 @@ package com.soundspace.auth;
 import com.soundspace.logging.OperationLogContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -53,7 +52,7 @@ class RegistrationController {
 
     record RegistrationRequest(
             @NotBlank(message = INVALID_EMAIL)
-            @Email(message = INVALID_EMAIL)
+            @RegistrationEmail(message = INVALID_EMAIL)
             String email,
             @NotBlank(message = "Enter your name.")
             @Pattern(regexp = "[^\\x00]*", message = "Enter a valid name.")
