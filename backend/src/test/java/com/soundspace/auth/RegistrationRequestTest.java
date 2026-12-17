@@ -26,6 +26,24 @@ class RegistrationRequestTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {64, 65, 100, 8_192})
+    void acceptsLongEmailLocalParts(int length) {
+        var request = new RegistrationRequest("1".repeat(length) + "@e.com", "User", "password");
+
+        assertThat(validators.getValidator().validateProperty(request, "email")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "invalid-email", "@e.com", "user..name@e.com", "user@@e.com", "user@-e.com"})
+    void rejectsMalformedEmailAddresses(String email) {
+        var request = new RegistrationRequest(email, "User", "password");
+
+        assertThat(validators.getValidator().validateProperty(request, "email"))
+                .extracting(ConstraintViolation::getMessage)
+                .containsOnly("Invalid email address.");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "   ", "\u00A0\u00A0", " \u00A0\t", "\u202F\u2007"})
     void rejectsNamesMadeOnlyOfWhitespace(String name) {
         var request = new RegistrationRequest("user@example.test", name, "password");
